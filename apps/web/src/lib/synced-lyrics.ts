@@ -32,7 +32,8 @@ export function lyricsKind(lines: LyricLine[]): LyricsKind | null {
   let pauses = 0
   let last = 0
   for (const line of lines) {
-    if (line.text.length > LYRICS_LIMITS.maxLineChars) return null
+    // Code points, as the database counts: an emoji is one character, not two.
+    if ([...line.text].length > LYRICS_LIMITS.maxLineChars) return null
     if (!isSung(line)) {
       if (line.t === null) continue
       if (!(line.t >= last && line.t <= LYRICS_LIMITS.maxSeconds)) return null

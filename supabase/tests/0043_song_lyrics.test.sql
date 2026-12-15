@@ -1,8 +1,10 @@
 -- Rules of 0043_song_lyrics.sql, checked against a database that has it.
 -- Everything runs in one transaction that is rolled back.
---   psql "$DB" -f supabase/tests/0043_song_lyrics.test.sql
+--   psql "$DB" -f supabase/tests/0043_song_lyrics.test.sql   (from the repository root)
 -- Passes when it prints "song_lyrics: ok".
+-- What counts as a lyric is checked with the cases the app's tests use too.
 \set ON_ERROR_STOP on
+\set cases `cat apps/web/tests/lyrics-kind-cases.json`
 begin;
 
 insert into auth.users (id, email) values
@@ -33,13 +35,22 @@ create function public._timed() returns jsonb language sql immutable as $$
   select '[{"t":1,"text":"Linha um"},{"t":null,"text":""},{"t":2.5,"text":"Linha dois"}]'::jsonb
 $$;
 
--- What counts as a lyric.
+-- What counts as a lyric: the cases shared with apps/web/tests/synced-lyrics.test.mjs.
+-- (psql does not fill in :'cases' inside $$, so the cases go through a table.)
+create temp table _cases on commit drop as select c from jsonb_array_elements(:'cases'::jsonb) as c;
 do $$
 declare
   kind constant regprocedure := 'public.lyrics_lines_kind(jsonb)';
+  c jsonb;
+  got text;
 begin
-  assert public.lyrics_lines_kind(public._plain()) = 'text', 'plain';
-  assert public.lyrics_lines_kind(public._timed()) = 'synced', 'timed';
+  for c in select _cases.c from _cases loop
+    got := public.lyrics_lines_kind(case when c ? 'repeat'
+      then (select jsonb_agg(c -> 'line') from generate_series(1, (c ->> 'repeat')::int))
+      else c -> 'lines' end);
+    assert got is not distinct from (c ->> 'kind'), format('%s: expected %s, got %s', c ->> 'name', c ->> 'kind', got);
+  end loop;
+  -- Shapes the app's types rule out.
   assert public.lyrics_lines_kind(null) is null, 'sql null';
   assert public.lyrics_lines_kind('null') is null, 'json null';
   assert public.lyrics_lines_kind('{"t":1}') is null, 'not an array';
@@ -48,30 +59,6 @@ begin
   assert public.lyrics_lines_kind('[{"t":null,"text":1}]') is null, 'text not a string';
   assert public.lyrics_lines_kind('[{"t":"1","text":"a"}]') is null, 't as a string';
   assert public.lyrics_lines_kind('[{"text":"a"}]') is null, 't missing';
-  assert public.lyrics_lines_kind('[{"t":-1,"text":"a"}]') is null, 'negative';
-  assert public.lyrics_lines_kind('[{"t":3600,"text":"a"}]') = 'synced', 'last second';
-  assert public.lyrics_lines_kind('[{"t":3600.01,"text":"a"}]') is null, 'too late';
-  assert public.lyrics_lines_kind('[{"t":2,"text":"a"},{"t":2,"text":"b"}]') = 'synced', 'same time';
-  assert public.lyrics_lines_kind('[{"t":null,"text":" "}]') is null, 'only blanks';
-  -- An instrumental is a blank line with a time, in synced lyrics only.
-  assert public.lyrics_lines_kind('[{"t":1,"text":"a"},{"t":4,"text":""},{"t":9,"text":"b"}]') = 'synced', 'instrumental';
-  assert public.lyrics_lines_kind('[{"t":1,"text":"a"},{"t":4,"text":" "}]') = 'synced', 'outro';
-  assert public.lyrics_lines_kind('[{"t":null,"text":"a"},{"t":1,"text":" \t"}]') is null, 'instrumental in plain text';
-  assert public.lyrics_lines_kind('[{"t":1,"text":"a"},{"t":0.5,"text":""},{"t":2,"text":"b"}]') is null, 'instrumental going backwards';
-  assert public.lyrics_lines_kind('[{"t":1,"text":"a"},{"t":4,"text":""},{"t":3,"text":"b"}]') is null, 'line before the instrumental';
-  assert public.lyrics_lines_kind('[{"t":1,"text":"a"},{"t":3601,"text":""}]') is null, 'instrumental too late';
-  -- A non-breaking space pasted from a document is a blank line, as in the app.
-  assert public.lyrics_lines_kind(jsonb_build_array(
-    jsonb_build_object('t', 1, 'text', 'a'),
-    jsonb_build_object('t', null, 'text', chr(160)))) = 'synced', 'nbsp line';
-  assert public.lyrics_lines_kind((select jsonb_agg(jsonb_build_object('t', null, 'text', 'a'))
-    from generate_series(1, 300))) = 'text', '300 lines';
-  assert public.lyrics_lines_kind((select jsonb_agg(jsonb_build_object('t', null, 'text', 'a'))
-    from generate_series(1, 301))) is null, '301 lines';
-  assert public.lyrics_lines_kind(jsonb_build_array(
-    jsonb_build_object('t', null, 'text', repeat('a', 200)))) = 'text', '200 chars';
-  assert public.lyrics_lines_kind(jsonb_build_array(
-    jsonb_build_object('t', null, 'text', repeat('a', 201)))) is null, '201 chars';
   assert public.lyrics_lines_kind(jsonb_build_array(
     jsonb_build_object('t', null, 'text', 'a', 'x', repeat('a', 200000)))) is null, 'too big';
   assert (select provolatile from pg_proc where oid = kind) = 'i', 'immutable';

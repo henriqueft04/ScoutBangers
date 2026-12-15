@@ -1,6 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import * as L from "../src/lib/synced-lyrics.ts"
+import { LYRICS_ERRORS, OVERTAKEN } from "../src/lib/lyrics-errors.ts"
 import { clearDraft, fingerprint, isStale, loadDraft, saveDraft } from "../src/lib/lyrics-draft.ts"
 
 const lines = (...xs) => xs.map(([t, text]) => ({ t, text }))
@@ -23,20 +25,14 @@ test("an added line keeps only the marks before it", () => {
     lines([1, "um"], [null, "novo"], [null, "dos"], [null, ""], [null, "três"]))
 })
 
-test("lyricsKind", () => {
-  assert.equal(L.lyricsKind(lines([null, "a"], [null, ""])), "text")
-  assert.equal(L.lyricsKind(lines([1, "a"], [null, ""], [1, "b"])), "synced")
-  for (const bad of [
-    lines([1, "a"], [null, "b"]),
-    lines([5, "a"], [4, "b"]),
-    lines([null, "a"], [2, ""]),
-    lines([null, ""]),
-    lines([3601, "a"]),
-    lines([-1, "a"]),
-    lines([null, "x".repeat(201)]),
-    Array.from({ length: 301 }, () => ({ t: null, text: "a" })),
-  ]) assert.equal(L.lyricsKind(bad), null)
-})
+// The same cases run against the database: supabase/tests/0043_song_lyrics.test.sql.
+const cases = JSON.parse(readFileSync(new URL("./lyrics-kind-cases.json", import.meta.url), "utf8"))
+for (const c of cases) {
+  test(`lyricsKind: ${c.name}`, () => {
+    const l = c.repeat ? Array.from({ length: c.repeat }, () => c.line) : c.lines
+    assert.equal(L.lyricsKind(l), c.kind)
+  })
+}
 
 test("currentLineIndex works in both directions", () => {
   const l = lines([5, "a"], [null, ""], [10, "b"])
@@ -99,17 +95,6 @@ test("a draft with the wrong shape is ignored", () => {
   const s = memory()
   s.setItem("scoutbangers:lyrics-draft:dev-1", JSON.stringify({ text: "a", lines: "oops" }))
   assert.equal(loadDraft("dev-1", s), null)
-})
-
-test("lyricsKind: an instrumental is a blank line with a time, in synced lyrics only", () => {
-  assert.equal(L.lyricsKind(lines([1, "a"], [4, ""], [9, "b"])), "synced")
-  assert.equal(L.lyricsKind(lines([1, "a"], [4, ""])), "synced")
-  for (const bad of [
-    lines([null, "a"], [4, ""]),
-    lines([1, "a"], [0.5, ""], [2, "b"]),
-    lines([1, "a"], [3601, ""]),
-    lines([1, "a"], [4, ""], [3, "b"]),
-  ]) assert.equal(L.lyricsKind(bad), null)
 })
 
 test("an instrumental can be the current line", () => {
@@ -208,4 +193,33 @@ test("undoing an instrumental that added its own blank line takes the blank away
   assert.deepEqual(L.unmarkLast(lines([5, "a"], [9, ""], [12, "b"]), 1).lines, lines([5, "a"], [9, ""], [null, "b"]))
   const outro = lines([5, "a"], [30, ""])
   assert.deepEqual(L.unmarkLast(outro, 1).lines, lines([5, "a"]))
+})
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8")
+const migration = read("../../../supabase/migrations/0043_song_lyrics.sql")
+
+test("the database rules use the same limits as the app", () => {
+  const sql = (re) => [...migration.matchAll(re)].map((m) => Number(m[1]))
+  assert.deepEqual(sql(/not between 1 and (\d+)/g), [L.LYRICS_LIMITS.maxLines])
+  assert.deepEqual(sql(/length\(line ->> 'text'\) > (\d+)/g), [L.LYRICS_LIMITS.maxLineChars])
+  assert.deepEqual(sql(/t > (\d+)/g), [L.LYRICS_LIMITS.maxSeconds, L.LYRICS_LIMITS.maxSeconds])
+})
+
+test("schema.sql carries the migration as it is", () => {
+  assert.ok(read("../../../supabase/schema.sql").includes(migration.trim()))
+})
+
+// The database refuses with these; the app has nothing better to say than its generic message.
+const GENERIC = ["Sign in to send lyrics", "Invalid song", "Invalid lyrics", "Admins only"]
+
+test("every refusal of the database is told to the person, or is deliberately generic", () => {
+  const raised = [...migration.matchAll(/raise exception '([^']+)'/g)].map((m) => m[1])
+  assert.ok(raised.length >= 10)
+  for (const reason of raised) {
+    assert.ok(reason in LYRICS_ERRORS || GENERIC.includes(reason), `"${reason}" has no message in lyrics-errors.ts`)
+  }
+  for (const reason of Object.keys(LYRICS_ERRORS)) {
+    assert.ok(raised.includes(reason), `lyrics-errors.ts has "${reason}", the database does not raise it`)
+  }
+  for (const reason of OVERTAKEN) assert.ok(reason in LYRICS_ERRORS, reason)
 })

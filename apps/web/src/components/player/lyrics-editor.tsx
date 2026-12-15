@@ -16,6 +16,7 @@ import {
   clearMarks,
   isSung,
   linesToText,
+  LYRICS_LIMITS,
   lyricsKind,
   markNext,
   markPause,
@@ -101,7 +102,9 @@ export function LyricsEditor({
       return null
     }
     if (lyricsKind(clearMarks(parsed)) === null) {
-      setError("Máximo de 300 linhas, com 200 caracteres cada.")
+      setError(
+        `Máximo de ${LYRICS_LIMITS.maxLines} linhas, com ${LYRICS_LIMITS.maxLineChars} caracteres cada.`
+      )
       return null
     }
     setError(null)

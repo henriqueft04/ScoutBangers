@@ -1,3 +1,4 @@
+import { LYRICS_ERRORS, OVERTAKEN } from "./lyrics-errors"
 import { supabase } from "./supabase"
 import type { LyricLine } from "./synced-lyrics"
 
@@ -68,22 +69,11 @@ export async function submitLyrics(
   })
   if (!error) return
   console.warn("[lyrics] submit failed:", error)
-  const reason = error.message
-  const overtaken =
-    reason.includes("already synced") ||
-    reason.includes("Only a synchronisation")
   // Someone else's version was approved meanwhile: show it.
-  if (overtaken) forgetApprovedLyrics(songId)
+  if (OVERTAKEN.includes(error.message)) forgetApprovedLyrics(songId)
   throw new Error(
-    reason.includes("waiting")
-      ? "Já tens 10 sugestões à espera de aprovação."
-      : reason.includes("today")
-        ? "Atingiste o limite de sugestões por hoje."
-        : reason.includes("already synced")
-          ? "Esta música já tem a letra sincronizada."
-          : overtaken
-            ? "Esta música já tem letra; só podes sugerir a sincronização."
-            : "Não foi possível enviar. O rascunho ficou guardado."
+    LYRICS_ERRORS[error.message] ??
+      "Não foi possível enviar. O rascunho ficou guardado."
   )
 }
 
@@ -154,8 +144,6 @@ export async function fetchPendingLyrics(): Promise<PendingLyrics[]> {
   }))
 }
 
-const NOT_PENDING = "Esta sugestão já não está pendente."
-
 /** Admin: publishes a suggestion. */
 export async function approveLyrics(item: PendingLyrics): Promise<void> {
   if (!supabase) throw new Error("Sessão indisponível.")
@@ -165,11 +153,7 @@ export async function approveLyrics(item: PendingLyrics): Promise<void> {
   if (error) {
     console.warn("[lyrics] approve failed:", error)
     throw new Error(
-      error.message.includes("not found")
-        ? NOT_PENDING
-        : error.message.includes("Would replace")
-          ? "A música já tem uma versão mais recente. Rejeita esta sugestão."
-          : "Não foi possível aprovar."
+      LYRICS_ERRORS[error.message] ?? "Não foi possível aprovar."
     )
   }
   forgetApprovedLyrics(item.songId)
@@ -188,5 +172,5 @@ export async function rejectLyrics(id: string): Promise<void> {
     console.warn("[lyrics] reject failed:", error)
     throw new Error("Não foi possível rejeitar.")
   }
-  if (data.length === 0) throw new Error(NOT_PENDING)
+  if (data.length === 0) throw new Error(LYRICS_ERRORS["Suggestion not found"])
 }
