@@ -8,6 +8,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { useAuth } from "@/hooks/useAuth"
 import { supabase } from "@/lib/supabase"
 import { AdminBanners } from "./admin-banners"
+import { AdminLyrics } from "./admin-lyrics"
 import { AdminSongsEditor } from "./admin-songs-editor"
 
 interface Submission {
@@ -194,7 +195,7 @@ export function AdminPage() {
   const { profile } = useAuth()
   const navigate = useNavigate()
 
-  const [tab, setTab] = React.useState<"pending" | "rejected" | "songs" | "banners">("pending")
+  const [tab, setTab] = React.useState<"pending" | "rejected" | "songs" | "banners" | "lyrics">("pending")
   const [submissions, setSubmissions] = React.useState<Submission[]>([])
   const [loading, setLoading] = React.useState(true)
   const [actionLoading, setActionLoading] = React.useState<string | null>(null)
@@ -208,7 +209,7 @@ export function AdminPage() {
       return
     }
 
-    if (profile?.is_admin && tab !== "songs" && tab !== "banners") {
+    if (profile?.is_admin && tab !== "songs" && tab !== "banners" && tab !== "lyrics") {
       fetchSubmissions()
     }
   }, [profile, navigate, tab])
@@ -381,6 +382,12 @@ export function AdminPage() {
             >
               Banners
             </button>
+            <button
+              onClick={() => setTab("lyrics")}
+              className={`flex-1 whitespace-nowrap px-3 py-2 text-sm font-medium rounded-md transition-colors sm:flex-none sm:px-4 ${tab === "lyrics" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              Letras
+            </button>
           </div>
         </div>
 
@@ -388,6 +395,8 @@ export function AdminPage() {
           <AdminSongsEditor />
         ) : tab === "banners" ? (
           <AdminBanners />
+        ) : tab === "lyrics" ? (
+          <AdminLyrics />
         ) : loading ? (
           <div className="flex py-12 items-center justify-center text-muted-foreground">
             A carregar submissões...

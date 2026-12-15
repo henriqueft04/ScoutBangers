@@ -118,3 +118,75 @@ export async function deleteApprovedLyrics(songId: string): Promise<void> {
   }
   forgetApprovedLyrics(songId)
 }
+
+export interface PendingLyrics {
+  id: string
+  songId: string
+  lines: LyricLine[]
+  createdAt: string
+  author: string
+}
+
+/** Admin: suggestions waiting for a decision, oldest first. */
+export async function fetchPendingLyrics(): Promise<PendingLyrics[]> {
+  if (!supabase) throw new Error("Sessão indisponível.")
+  const { data, error } = await supabase
+    .from("song_lyrics_submissions")
+    .select("id, song_id, user_id, lines, created_at")
+    .eq("status", "pending")
+    .order("created_at", { ascending: true })
+  if (error) {
+    console.warn("[lyrics] list failed:", error)
+    throw new Error("Não foi possível carregar as sugestões.")
+  }
+  if (data.length === 0) return []
+  const { data: profiles } = await supabase
+    .from("profiles")
+    .select("id, display_name")
+    .in("id", [...new Set(data.map((row) => row.user_id))])
+  const names = new Map(profiles?.map((p) => [p.id, p.display_name]))
+  return data.map((row) => ({
+    id: row.id,
+    songId: row.song_id,
+    lines: row.lines,
+    createdAt: row.created_at,
+    author: names.get(row.user_id) || "Sem nome",
+  }))
+}
+
+const NOT_PENDING = "Esta sugestão já não está pendente."
+
+/** Admin: publishes a suggestion. */
+export async function approveLyrics(item: PendingLyrics): Promise<void> {
+  if (!supabase) throw new Error("Sessão indisponível.")
+  const { error } = await supabase.rpc("approve_song_lyrics", {
+    p_id: item.id,
+  })
+  if (error) {
+    console.warn("[lyrics] approve failed:", error)
+    throw new Error(
+      error.message.includes("not found")
+        ? NOT_PENDING
+        : error.message.includes("Would replace")
+          ? "A música já tem uma versão mais recente. Rejeita esta sugestão."
+          : "Não foi possível aprovar."
+    )
+  }
+  forgetApprovedLyrics(item.songId)
+}
+
+/** Admin: turns a suggestion down, unless it was already decided. */
+export async function rejectLyrics(id: string): Promise<void> {
+  if (!supabase) throw new Error("Sessão indisponível.")
+  const { data, error } = await supabase
+    .from("song_lyrics_submissions")
+    .update({ status: "rejected" })
+    .eq("id", id)
+    .eq("status", "pending")
+    .select("id")
+  if (error) {
+    console.warn("[lyrics] reject failed:", error)
+    throw new Error("Não foi possível rejeitar.")
+  }
+  if (data.length === 0) throw new Error(NOT_PENDING)
+}
