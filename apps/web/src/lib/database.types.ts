@@ -4,6 +4,8 @@
  *   supabase gen types typescript --project-id <id> > database.types.ts
  */
 
+import type { LyricLine } from "./synced-lyrics"
+
 export interface Database {
   public: {
     Tables: {
@@ -166,6 +168,51 @@ export interface Database {
           id?: string
           user_id?: string
           artist_name?: string
+          status?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      song_lyrics: {
+        Row: {
+          song_id: string
+          lines: LyricLine[]
+          updated_at: string
+        }
+        Insert: {
+          song_id: string
+          lines: LyricLine[]
+          updated_at?: string
+        }
+        Update: {
+          song_id?: string
+          lines?: LyricLine[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      song_lyrics_submissions: {
+        Row: {
+          id: string
+          song_id: string
+          user_id: string
+          lines: LyricLine[]
+          status: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          song_id: string
+          user_id: string
+          lines: LyricLine[]
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          song_id?: string
+          user_id?: string
+          lines?: LyricLine[]
           status?: string
           created_at?: string
         }
@@ -389,6 +436,14 @@ export interface Database {
       submit_artist_banner: {
         Args: { artist_name: string }
         Returns: string
+      }
+      submit_song_lyrics: {
+        Args: { p_song_id: string; p_lines: LyricLine[] }
+        Returns: string
+      }
+      approve_song_lyrics: {
+        Args: { p_id: string }
+        Returns: undefined
       }
       invite_playlist_collaborator: {
         Args: { pid: string; uid: string }
