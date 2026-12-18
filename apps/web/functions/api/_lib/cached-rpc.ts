@@ -1,3 +1,5 @@
+import { edgeCache } from "./edge-cache"
+
 export interface RpcEnv {
   VITE_SUPABASE_URL?: string
   VITE_SUPABASE_ANON_KEY?: string
@@ -19,17 +21,6 @@ interface CachedRpcOptions {
    *  each of which would cost a database call. */
   key: string
   maxAgeSeconds: number
-}
-
-/**
- * Cloudflare's cache for this data center. The standard `CacheStorage` type
- * doesn't know about `default`, and under Node (`npm run dev`) there is no
- * cache at all — callers then simply go to the database every time.
- */
-function edgeCache(): Cache | undefined {
-  return typeof caches === "undefined"
-    ? undefined
-    : (caches as unknown as { default: Cache }).default
 }
 
 /**

@@ -14,6 +14,7 @@ import { usePlayer } from "@/hooks/usePlayer"
 import { useSongPlayCounts } from "@/hooks/useSongPlayCounts"
 import { fetchArtistListeners } from "@/lib/artist-listeners"
 import { songsByArtist } from "@/lib/artists"
+import { formatCount } from "@/lib/format"
 
 /**
  * Spotify-like artist profile. Resolved from the URL segment, lists every
@@ -102,7 +103,7 @@ export function ArtistPage() {
           </h1>
           {listeners ? (
             <p className="text-foreground mt-1 text-sm font-medium">
-              {listeners.toLocaleString()}{" "}
+              {formatCount(listeners)}{" "}
               {listeners === 1 ? "ouvinte mensal" : "ouvintes mensais"}
             </p>
           ) : null}
@@ -111,7 +112,7 @@ export function ArtistPage() {
             {totalPlays > 0 ? (
               <>
                 {" · "}
-                {totalPlays.toLocaleString()}{" "}
+                {formatCount(totalPlays)}{" "}
                 {totalPlays === 1 ? "reprodução" : "reproduções"}
               </>
             ) : null}

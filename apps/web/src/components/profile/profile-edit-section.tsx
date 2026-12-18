@@ -120,7 +120,7 @@ export function ProfileEditSection() {
         aria-expanded={open}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-muted-foreground text-xs uppercase tracking-wider">
+          <span className="text-muted-foreground text-xs font-medium">
             Dados do escuteiro
           </span>
           <span
@@ -242,7 +242,7 @@ interface FieldProps {
 function Field({ label, children }: FieldProps) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-muted-foreground text-xs uppercase tracking-wider">
+      <span className="text-muted-foreground text-xs font-medium">
         {label}
       </span>
       {children}

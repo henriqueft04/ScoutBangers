@@ -133,7 +133,7 @@ export function SearchInput({ value, onChange, className }: SearchInputProps) {
           className="bg-card text-card-foreground border-border absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-md border shadow-lg"
         >
           <div className="border-border flex items-center justify-between border-b px-3 py-1.5">
-            <span className="text-muted-foreground text-xs uppercase tracking-wider">
+            <span className="text-muted-foreground text-xs font-medium">
               Pesquisas recentes
             </span>
             <button

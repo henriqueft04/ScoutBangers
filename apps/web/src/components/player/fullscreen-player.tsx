@@ -1,5 +1,5 @@
 import * as React from "react"
-import { AnimatePresence } from "framer-motion"
+import { AnimatePresence, animate, motion, useMotionValue, useTransform } from "framer-motion"
 import {
   Check,
   ChevronDown,
@@ -16,6 +16,8 @@ import { cn } from "@workspace/ui/lib/utils"
 import { FavoriteButton } from "@/components/library/favorite-button"
 import { MarqueeText } from "@/components/library/marquee-text"
 import { SongArtwork } from "@/components/library/song-artwork"
+import { useArtworkTint } from "@/hooks/useArtworkTint"
+import { useLyrics } from "@/hooks/useLyrics"
 import { useShareLink } from "@/hooks/useShareLink"
 import { useTrackMetadata } from "@/hooks/useTrackMetadata"
 import { usePlayer } from "@/hooks/usePlayer"
@@ -28,6 +30,7 @@ import { DeviceButton } from "./device-button"
 import { DownloadButton } from "./download-button"
 import { JamButton } from "./jam-button"
 import { JamStatus } from "./jam-status"
+import { LyricsCard } from "./lyrics-card"
 import { LyricsPanel } from "./lyrics-panel"
 import { MainControls } from "./main-controls"
 import { PlaybackErrorBanner } from "./playback-error-banner"
@@ -54,7 +57,7 @@ interface FullscreenPlayerProps {
  * entry on open so `popstate` collapses the sheet first).
  */
 export function FullscreenPlayer({ open, onClose, initialPanel = null }: FullscreenPlayerProps) {
-  const { songs, currentIndex } = usePlayer()
+  const { songs, currentIndex, next, prev } = usePlayer()
   const navigate = useNavigate()
   const song = currentIndex !== null ? songs[currentIndex] : undefined
   const meta = useTrackMetadata(song?.id, Boolean(song), song?.modifiedTime)
@@ -62,8 +65,28 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
   const [storyBusy, setStoryBusy] = React.useState(false)
   const [queueOpenRaw, setQueueOpenRaw] = React.useState(false)
   const [lyricsOpenRaw, setLyricsOpenRaw] = React.useState(false)
-  // Live vertical offset while the user swipes the sheet down to dismiss.
-  const [dragY, setDragY] = React.useState(0)
+  // Live vertical offset while the user swipes the sheet down. A motion
+  // value, not state: the drag writes the transform directly instead of
+  // re-rendering the whole player every frame.
+  const dragY = useMotionValue(0)
+  // Horizontal swipe on the sheet changes track: the artwork follows the
+  // finger, tilts a touch, and is thrown off-screen on commit while the
+  // next cover slides in from the other side.
+  const artX = useMotionValue(0)
+  const artRotate = useTransform(artX, [-240, 0, 240], [-5, 0, 5])
+  const artOpacity = useTransform(artX, [-260, 0, 260], [0.4, 1, 0.4])
+  const axis = React.useRef<"x" | "y" | null>(null)
+  // The cover's colour washes down the top of the sheet; the posters are
+  // vivid and a flat background wasted them. Thumb first: it's small.
+  const tint = useArtworkTint(meta?.thumbUrl ?? meta?.pictureUrl)
+  const lyrics = useLyrics(song ? displayTitle(song, meta) : undefined)
+  // The sheet scrolls (player on top, lyrics card below). Pull-to-close
+  // and wheel-to-close only act from the top, so they never fight a scroll.
+  const scrollerRef = React.useRef<HTMLDivElement>(null)
+  const atTop = React.useCallback(
+    () => (scrollerRef.current?.scrollTop ?? 0) <= 0,
+    []
+  )
 
   // When the sheet opens with an `initialPanel` request, mirror it onto
   // the local raw state. Only fires on the open transition so the user
@@ -231,15 +254,19 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
     }
   }, [song, meta, storyBusy, handleShare])
 
-  // Escape key closes (desktop).
+  // Escape closes the top layer first: an open queue / lyrics sheet,
+  // then the player itself.
   React.useEffect(() => {
     if (!open) return
     const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
+      if (event.key !== "Escape") return
+      if (queueOpen) setQueueOpen(false)
+      else if (lyricsOpen) setLyricsOpen(false)
+      else onClose()
     }
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [open, onClose])
+  }, [open, onClose, queueOpen, lyricsOpen, setQueueOpen, setLyricsOpen])
 
   // Push a history entry while open, so the OS/browser back button collapses
   // the sheet rather than navigating away. We pop it on close.
@@ -279,58 +306,146 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
 
   // Reset any leftover drag offset whenever the sheet (re)opens.
   React.useEffect(() => {
-    if (open) setDragY(0)
-  }, [open])
+    if (open) dragY.set(0)
+  }, [open, dragY])
 
-  // Swipe-down to dismiss (touch). We only track a downward drag and snap
-  // back if the user doesn't pull far enough. Gestures that start on an
-  // interactive control (button, slider, link) are ignored so taps and the
-  // progress/volume sliders keep working.
-  const touchStartY = React.useRef<number | null>(null)
-  const dragYRef = React.useRef(0)
-  const DISMISS_THRESHOLD = 90
+  // Swipe-down to dismiss (touch). Follows the finger downward only and
+  // springs back if the pull wasn't meant: dismiss past ~110px *or* on a
+  // quick flick (velocity), so a short confident swipe is enough.
+  // Gestures that start on an interactive control are ignored so taps and
+  // the progress/volume sliders keep working.
+  const touchStart = React.useRef<{ x: number; y: number; t: number } | null>(null)
+  const lastMove = React.useRef<{ x: number; y: number; t: number } | null>(null)
+  const DISMISS_DISTANCE = 110
+  const DISMISS_VELOCITY = 0.5 // px per ms
+  const SWIPE_TRACK_DISTANCE = 80
+  const WHEEL_GESTURE_GAP_MS = 400
 
   const handleTouchStart = React.useCallback((event: React.TouchEvent) => {
-    if ((event.target as HTMLElement).closest("button, a, input, [role='slider']")) {
-      touchStartY.current = null
+    const target = event.target as HTMLElement
+    // Ignore gestures that belong to something else: controls; sliders
+    // (seek, volume), which own drags anywhere on their track, not just on
+    // the thumb; the lyrics card, which only scrolls; and the queue /
+    // lyrics sheets, whose touches bubble up here through the React tree
+    // (queue rows swipe sideways themselves).
+    if (
+      target.closest(
+        "button, a, input, [role='slider'], [data-slot='slider'], [data-lyrics-card]"
+      ) ||
+      target.closest("[role='dialog']") !== event.currentTarget
+    ) {
+      touchStart.current = null
       return
     }
-    touchStartY.current = event.touches[0]?.clientY ?? null
+    const touch = event.touches[0]
+    if (!touch) return
+    touchStart.current = { x: touch.clientX, y: touch.clientY, t: event.timeStamp }
+    lastMove.current = touchStart.current
+    axis.current = null
   }, [])
 
-  const handleTouchMove = React.useCallback((event: React.TouchEvent) => {
-    if (touchStartY.current === null) return
-    const delta = (event.touches[0]?.clientY ?? 0) - touchStartY.current
-    // Only follow downward drags; clamp upward movement to zero.
-    const next = Math.max(0, delta)
-    dragYRef.current = next
-    setDragY(next)
-  }, [])
-
-  const handleTouchEnd = React.useCallback(() => {
-    if (touchStartY.current === null) return
-    touchStartY.current = null
-    if (dragYRef.current > DISMISS_THRESHOLD) onClose()
-    dragYRef.current = 0
-    setDragY(0)
-  }, [onClose])
-
-  // Scroll-down to dismiss (desktop wheel / trackpad). A clear downward
-  // scroll collapses the sheet.
-  const handleWheel = React.useCallback(
-    (event: React.WheelEvent) => {
-      if (event.deltaY > 30) onClose()
+  const handleTouchMove = React.useCallback(
+    (event: React.TouchEvent) => {
+      const start = touchStart.current
+      const touch = event.touches[0]
+      if (!start || !touch) return
+      const dx = touch.clientX - start.x
+      const dy = touch.clientY - start.y
+      // Lock to one axis once the gesture clearly picks a direction, so a
+      // slightly diagonal swipe doesn't do both.
+      if (!axis.current) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
+        axis.current = Math.abs(dx) > Math.abs(dy) ? "x" : "y"
+      }
+      if (axis.current === "y") {
+        // Scrolled down: this vertical gesture is a scroll, not a pull.
+        dragY.set(atTop() ? Math.max(0, dy) : 0)
+      } else artX.set(dx)
+      lastMove.current = { x: touch.clientX, y: touch.clientY, t: event.timeStamp }
     },
-    [onClose]
+    [dragY, artX, atTop]
   )
 
-  if (!open) return null
+  const handleTouchEnd = React.useCallback(
+    (event: React.TouchEvent) => {
+      const start = touchStart.current
+      const last = lastMove.current
+      touchStart.current = null
+      if (!start || !last) return
+
+      if (axis.current === "x") {
+        const dx = artX.get()
+        const vx = (last.x - start.x) / Math.max(1, event.timeStamp - start.t)
+        const commit =
+          songs.length > 0 &&
+          (Math.abs(dx) > SWIPE_TRACK_DISTANCE ||
+            (Math.abs(dx) > 24 && Math.abs(vx) > DISMISS_VELOCITY))
+        if (!commit) {
+          animate(artX, 0, { type: "spring", stiffness: 500, damping: 38 })
+          return
+        }
+        const dir = dx < 0 ? -1 : 1 // left = next, right = previous
+        navigator.vibrate?.(8)
+        const width = typeof window !== "undefined" ? window.innerWidth : 400
+        void animate(artX, dir * width, { duration: 0.18, ease: [0.4, 0, 1, 1] }).then(() => {
+          if (dir < 0) next()
+          else prev()
+          artX.set(-dir * width * 0.5)
+          animate(artX, 0, { type: "spring", stiffness: 420, damping: 36 })
+        })
+        return
+      }
+
+      const distance = dragY.get()
+      // Velocity over the whole gesture; a flick is short and fast.
+      const velocity = (last.y - start.y) / Math.max(1, event.timeStamp - start.t)
+      if (distance > DISMISS_DISTANCE || (distance > 24 && velocity > DISMISS_VELOCITY)) {
+        onClose()
+        return
+      }
+      animate(dragY, 0, { type: "spring", stiffness: 500, damping: 40 })
+    },
+    [dragY, artX, songs.length, next, prev, onClose]
+  )
+
+  // Wheel / trackpad: scrolling up past the top closes, the same motion
+  // as pulling the sheet down. Deltas are summed per gesture (trackpad
+  // momentum emits 30+ events in one flick). A gesture only counts if it
+  // starts at the top after the sheet has been still for a moment, so
+  // scrolling back up from the lyrics (momentum, or a run of wheel
+  // notches) stops at the top instead of closing the player.
+  const lastScrollAt = React.useRef(0)
+  const wheelGesture = React.useRef({ total: 0, last: 0, armed: false })
+  const handleWheel = React.useCallback(
+    (event: React.WheelEvent) => {
+      const g = wheelGesture.current
+      if (event.timeStamp - g.last > WHEEL_GESTURE_GAP_MS) {
+        g.total = 0
+        g.armed =
+          atTop() && event.timeStamp - lastScrollAt.current > WHEEL_GESTURE_GAP_MS
+      }
+      g.last = event.timeStamp
+      if (!g.armed || !atTop()) {
+        g.armed = false
+        return
+      }
+      g.total -= event.deltaY
+      if (g.total > 140) {
+        g.total = 0
+        onClose()
+      }
+    },
+    [onClose, atTop]
+  )
 
   const title = song ? displayTitle(song, meta) : "Nada a tocar"
   const artist = song ? displayArtist(song, meta) : undefined
 
   return (
-    <div
+    <AnimatePresence>
+    {open ? (
+    <motion.div
+      key="fullscreen-player"
       role="dialog"
       aria-modal="true"
       aria-label="A reproduzir agora"
@@ -338,20 +453,30 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onWheel={handleWheel}
-      className={cn(
-        "bg-background fixed inset-0 z-40 flex flex-col",
-        dragY === 0 &&
-          "animate-in slide-in-from-bottom duration-300 ease-out"
-      )}
-      style={{
-        transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
-        transition: dragY > 0 ? "none" : "transform 0.3s ease-out",
-        // Fade slightly as the sheet is pulled down for tactile feedback.
-        opacity: dragY > 0 ? Math.max(0.6, 1 - dragY / 600) : undefined,
+      className="bg-background fixed inset-0 z-40 flex flex-col shadow-[0_-12px_40px_-12px_rgb(0_0_0/0.35)]"
+      // Outer y = enter/exit travel; inner dragY = the finger. Kept
+      // separate so a dismiss continues from wherever the drag let go.
+      style={
+        tint
+          ? {
+              backgroundImage: `linear-gradient(to bottom, rgb(${tint} / 0.38) 0%, rgb(${tint} / 0.12) 45%, transparent 75%)`,
+            }
+          : undefined
+      }
+      initial={{ y: "100%" }}
+      animate={{ y: 0, transition: { duration: 0.4, ease: [0.32, 0.72, 0, 1] } }}
+      exit={{ y: "100%", transition: { duration: 0.28, ease: [0.23, 1, 0.32, 1] } }}
+    >
+    <motion.div
+      ref={scrollerRef}
+      onScroll={(event) => {
+        lastScrollAt.current = event.timeStamp
       }}
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+      style={{ y: dragY }}
     >
       <header
-        className="flex items-center justify-between px-3 py-3 md:px-6"
+        className="flex shrink-0 items-center justify-between px-3 py-3 md:px-6"
         style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}
       >
         <Button
@@ -377,8 +502,17 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
 
       <PlaybackErrorBanner />
 
-      <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 pb-4 md:gap-8 md:pb-8">
-        <div className="aspect-square w-full max-w-sm">
+      <div
+        className={cn(
+          "flex flex-1 flex-col items-center justify-center gap-6 px-6 pb-4 md:gap-8 md:pb-8",
+          // Leave the top of the lyrics card peeking above the fold.
+          lyrics && "min-h-[calc(100dvh-9rem)]"
+        )}
+      >
+        <motion.div
+          className="aspect-square w-full max-w-sm"
+          style={{ x: artX, rotate: artRotate, opacity: artOpacity }}
+        >
           {meta?.pictureUrl ? (
             <img
               src={meta.pictureUrl}
@@ -387,9 +521,13 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
               className="size-full rounded-2xl object-cover shadow-lg"
             />
           ) : (
-            <SongArtwork className="size-full rounded-2xl shadow-lg" />
+            <SongArtwork
+              className="size-full rounded-2xl shadow-lg"
+              label={song ? title : undefined}
+              ringText={song ? artist : undefined}
+            />
           )}
-        </div>
+        </motion.div>
 
         <div className="flex w-full max-w-sm items-center gap-2 md:gap-3">
           <div className="min-w-0 flex-1 text-center">
@@ -426,6 +564,15 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
           <div data-tour-id="fullscreen-controls-wrap">
             <MainControls size="lg" />
           </div>
+          {/* Mobile volume: playback runs through a Web Audio gain node, so
+              this works on iOS too, and it's the only way to set the level
+              of a remote device during a jam. */}
+          {song ? (
+            <VolumeControl
+              className="px-1 md:hidden"
+              sliderClassName="w-auto min-w-0 flex-1"
+            />
+          ) : null}
           {/* Mobile actions row: share | jam | story | heart | lyrics | queue */}
           {song ? (
             <div className="flex items-center justify-between px-2 md:hidden">
@@ -537,8 +684,19 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
         </div>
       </div>
 
+      {lyrics ? (
+        <div className="flex shrink-0 justify-center px-6 pb-8">
+          <LyricsCard
+            lyrics={lyrics}
+            tint={tint}
+            onExpand={() => setLyricsOpen(true)}
+          />
+        </div>
+      ) : null}
+
       <div
         aria-hidden
+        className="shrink-0"
         style={{ height: "env(safe-area-inset-bottom)" }}
       />
 
@@ -554,16 +712,23 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
           </BottomSheet>
         ) : null}
         {lyricsOpen ? (
-          <BottomSheet
+          // The lyrics card grown to fill the player, Spotify-style.
+          <motion.div
             key="lyrics"
-            open={lyricsOpen}
-            onClose={() => setLyricsOpen(false)}
-            ariaLabel="Letra"
+            role="dialog"
+            aria-label="Letra"
+            className="absolute inset-0 z-10"
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0, transition: { duration: 0.28, ease: [0.23, 1, 0.32, 1] } }}
+            exit={{ opacity: 0, y: 16, transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}
           >
             <LyricsPanel onClose={() => setLyricsOpen(false)} />
-          </BottomSheet>
+          </motion.div>
         ) : null}
       </AnimatePresence>
-    </div>
+    </motion.div>
+    </motion.div>
+    ) : null}
+    </AnimatePresence>
   )
 }

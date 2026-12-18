@@ -7,7 +7,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { usePlayer } from "@/hooks/usePlayer"
 import { useTrackVisuals } from "@/hooks/useTrackVisuals"
 import { displayTitle } from "@/lib/song-display"
-import { relativeTime } from "@/lib/relative-time"
+import { isLive, relativeTime } from "@/lib/relative-time"
 import { supabase, supabaseConfigured } from "@/lib/supabase"
 import type { Song } from "@/lib/types"
 
@@ -98,9 +98,9 @@ export function FriendsFeed({ variant = "carousel", className }: FriendsFeedProp
       className={cn("flex flex-col gap-2", className)}
     >
       <header className="flex items-baseline justify-between gap-2">
-        <h3 className="text-foreground text-lg font-semibold tracking-tight">
+        <h2 className="text-foreground text-lg font-semibold tracking-tight">
           Amigos
-        </h3>
+        </h2>
         {isRail ? (
           <p className="text-muted-foreground text-xs uppercase tracking-wider">
             Recente
@@ -174,6 +174,7 @@ function FeedRow({ entry, song, onPlay }: FeedRowProps) {
   const title = song ? displayTitle(song, meta) : "Indisponível"
   const playable = Boolean(song)
   const initials = entry.displayName.charAt(0).toUpperCase()
+  const live = isLive(entry.playedAt)
 
   return (
     <div
@@ -193,12 +194,21 @@ function FeedRow({ entry, song, onPlay }: FeedRowProps) {
       }
       aria-label={playable ? `Reproduzir ${title}` : undefined}
       className={cn(
-        "group/feed border-primary/30 flex snap-start items-center gap-3 rounded-md border px-2 py-2 transition-colors",
+        "group/feed border-primary/30 relative flex snap-start items-center gap-3 rounded-md border px-2 py-2 transition-colors",
         playable
           ? "hover:bg-muted active:bg-accent cursor-pointer focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none touch-manipulation"
           : "opacity-60"
       )}
     >
+      {live ? (
+        // "Listening now" marker in the card's top-right corner.
+        <span
+          title="A ouvir agora"
+          className="absolute top-1.5 right-1.5 size-2 rounded-full bg-[#f04a5a]"
+        >
+          <span className="sr-only">A ouvir agora</span>
+        </span>
+      ) : null}
       <Link
         to={`/u/${entry.userId}`}
         onClick={(event) => event.stopPropagation()}

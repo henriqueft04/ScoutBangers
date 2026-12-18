@@ -1,7 +1,7 @@
 import * as React from "react"
-import { createPortal } from "react-dom"
 
 import { Button } from "@workspace/ui/components/button"
+import { ModalSheet } from "@/components/common/modal-sheet"
 
 interface ConfirmDialogProps {
   open: boolean
@@ -38,43 +38,35 @@ export function ConfirmDialog({
     return () => window.removeEventListener("keydown", handler)
   }, [open, onCancel])
 
-  if (!open) return null
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      className="bg-background/80 fixed inset-0 z-50 flex items-end justify-center p-0 backdrop-blur-sm md:items-center md:p-4"
-      onClick={onCancel}
+  return (
+    <ModalSheet
+      open={open}
+      onClose={onCancel}
+      ariaLabel={title}
+      className="max-w-sm p-6"
+      style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
     >
-      <div
-        className="bg-card text-card-foreground border-border animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:fade-in w-full max-w-sm rounded-t-2xl border p-6 shadow-xl duration-200 ease-out md:rounded-2xl"
-        onClick={(event) => event.stopPropagation()}
-        style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
-      >
-        <h2 className="text-foreground text-base font-semibold tracking-tight">
-          {title}
-        </h2>
-        {description ? (
-          <div className="text-muted-foreground mt-2 text-sm leading-relaxed">
-            {description}
-          </div>
-        ) : null}
-        <div className="mt-5 flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onCancel}>
-            {cancelLabel}
-          </Button>
-          <Button
-            type="button"
-            onClick={onConfirm}
-            className={destructive ? "bg-destructive text-white hover:bg-destructive/90" : ""}
-          >
-            {confirmLabel}
-          </Button>
+      <h2 className="text-foreground text-base font-semibold tracking-tight">
+        {title}
+      </h2>
+      {description ? (
+        <div className="text-muted-foreground mt-2 text-sm leading-relaxed">
+          {description}
         </div>
+      ) : null}
+      <div className="mt-5 flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          {cancelLabel}
+        </Button>
+        <Button
+          type="button"
+          onClick={onConfirm}
+          className={destructive ? "bg-destructive text-background hover:bg-destructive/90" : ""}
+        >
+          {confirmLabel}
+        </Button>
       </div>
-    </div>,
-    document.body
+    </ModalSheet>
   )
 }

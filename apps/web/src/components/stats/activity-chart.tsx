@@ -12,6 +12,7 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 import type { DailyRow } from "@/hooks/useStats"
+import { formatCount } from "@/lib/format"
 
 interface ActivityChartProps {
   rows: DailyRow[] | null
@@ -19,7 +20,6 @@ interface ActivityChartProps {
   className?: string
 }
 
-const numberFmt = new Intl.NumberFormat("pt-PT")
 const monthDayFmt = new Intl.DateTimeFormat("pt-PT", {
   day: "2-digit",
   month: "short",
@@ -142,11 +142,11 @@ function ActivityTooltip({ active, payload }: ActivityTooltipProps) {
   if (!point) return null
   return (
     <div className="border-border bg-card rounded-md border px-3 py-2 shadow-md">
-      <p className="text-muted-foreground mb-0.5 text-xs uppercase tracking-wider">
+      <p className="text-muted-foreground mb-0.5 text-xs font-medium">
         {point.fullLabel}
       </p>
       <p className="text-foreground text-sm tabular-nums">
-        {numberFmt.format(point.count)}
+        {formatCount(point.count)}
         <span className="text-muted-foreground ml-1 text-xs">reproduções</span>
       </p>
     </div>

@@ -43,7 +43,7 @@ export function OfflineDownloadProgressBar({
       </div>
       <div className="bg-muted h-1.5 w-full overflow-hidden rounded-full">
         <div
-          className="bg-primary h-full transition-all"
+          className="bg-primary h-full transition-[width] duration-300 ease-linear"
           style={{ width: `${pct}%` }}
         />
       </div>

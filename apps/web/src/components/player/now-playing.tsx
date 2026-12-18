@@ -52,7 +52,7 @@ export function NowPlaying({ className, onExpand }: NowPlayingProps) {
             className="size-full object-cover"
           />
         ) : (
-          <SongArtwork className="size-full" />
+          <SongArtwork className="size-full" label={title ?? undefined} />
         )}
       </Button>
 

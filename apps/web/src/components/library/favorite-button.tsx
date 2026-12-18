@@ -33,6 +33,9 @@ export function FavoriteButton({
   const [signInOpen, setSignInOpen] = React.useState(false)
   const [addOpen, setAddOpen] = React.useState(false)
   const fav = isFavorite(songId)
+  // One small pop when a song is liked. Unliking stays instant: there's
+  // nothing to celebrate.
+  const [popping, setPopping] = React.useState(false)
 
   const iconSize = size === "sm" ? "size-4" : size === "lg" ? "size-7" : "size-5"
   const buttonSize = size === "sm" ? "size-7" : size === "lg" ? "size-12" : "size-9"
@@ -54,11 +57,14 @@ export function FavoriteButton({
           // Favorite right away, then open the chooser so the user can undo
           // it or add the song to other playlists. An already-favorited
           // song just opens the chooser.
-          if (!fav) void toggle(songId)
+          if (!fav) {
+            setPopping(true)
+            void toggle(songId)
+          }
           setAddOpen(true)
         }}
         className={cn(
-          "touch-manipulation inline-flex shrink-0 items-center justify-center rounded-full transition-colors",
+          "touch-manipulation inline-flex shrink-0 items-center justify-center rounded-full transition-[color,transform] duration-150 active:scale-90",
           "focus-visible:ring-ring/40 focus-visible:ring-2 focus-visible:outline-none",
           buttonSize,
           fav
@@ -68,8 +74,9 @@ export function FavoriteButton({
         )}
       >
         <Heart
-          className={cn(iconSize, fav && "fill-current")}
+          className={cn(iconSize, fav && "fill-current", popping && "animate-heart-pop")}
           strokeWidth={fav ? 2 : 1.75}
+          onAnimationEnd={() => setPopping(false)}
         />
       </button>
       <SignInDialog open={signInOpen} onClose={() => setSignInOpen(false)} />

@@ -35,9 +35,9 @@ export function AboutPage() {
             alt=""
             className="h-10 w-auto rounded-md"
           />
-          <h2 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
+          <h1 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
             Sobre o ScoutBangers
-          </h2>
+          </h1>
         </div>
         <p className="text-muted-foreground text-sm leading-relaxed">
           O <strong className="text-foreground">ScoutBangers</strong> é um player de música 

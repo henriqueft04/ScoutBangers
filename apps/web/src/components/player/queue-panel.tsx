@@ -138,7 +138,7 @@ export function QueuePanel({ onClose, className }: QueuePanelProps) {
           <>
             {userQueue.length > 0 ? (
               <section>
-                <h3 className="text-muted-foreground px-2 pb-1 pt-2 text-xs uppercase tracking-wider">
+                <h3 className="text-muted-foreground px-2 pb-1 pt-2 text-xs font-medium">
                   A seguir na fila
                 </h3>
                 <Reorder.Group
@@ -162,7 +162,7 @@ export function QueuePanel({ onClose, className }: QueuePanelProps) {
             ) : null}
             {upcomingItems.length > 0 ? (
               <section>
-                <h3 className="text-muted-foreground px-2 pb-1 pt-2 text-xs uppercase tracking-wider">
+                <h3 className="text-muted-foreground px-2 pb-1 pt-2 text-xs font-medium">
                   A seguir
                 </h3>
                 <Reorder.Group
@@ -300,7 +300,7 @@ function ReorderableRow<V>({ value, song, addedBy, onPlay, onRemove }: Reorderab
           }}
           className="flex min-w-0 flex-1 items-center gap-3"
         >
-          <TrackArtwork meta={meta} className="size-10" />
+          <TrackArtwork meta={meta} label={song ? title : undefined} className="size-10" />
           <div className="min-w-0 flex-1">
             <p className="text-foreground truncate text-sm font-medium">
               {title}

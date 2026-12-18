@@ -57,12 +57,21 @@ export function Library() {
       ) : null}
 
       {loading && songs.length === 0 ? (
-        <EmptyState variant="loading" />
+        <EmptyState
+          variant="loading"
+          title="A carregar músicas"
+          message="A buscar as faixas mais recentes da drive…"
+        />
       ) : error && songs.length === 0 ? (
-        <EmptyState variant="error" message={error} />
+        <EmptyState
+          variant="error"
+          title="Não foi possível carregar as músicas"
+          message="Verifica a tua ligação e tenta atualizar."
+        />
       ) : filtered.length === 0 ? (
         <EmptyState
           variant="empty"
+          title={search || album ? undefined : "Ainda não há músicas"}
           message={
             search
               ? `Nenhuma música corresponde a "${search}".`

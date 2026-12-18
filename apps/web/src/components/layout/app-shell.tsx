@@ -8,6 +8,7 @@ import { Header } from "./header"
 import { NewSongsBanner } from "@/components/library/new-songs-banner"
 import { InstallPrompt } from "@/components/onboarding/install-prompt"
 import { FullscreenPlayer } from "@/components/player/fullscreen-player"
+import { Toaster } from "@/components/common/toaster"
 import { LyricsPanel } from "@/components/player/lyrics-panel"
 import { PlayerBar } from "@/components/player/player-bar"
 import { useMediaSession } from "@/hooks/useMediaSession"
@@ -143,6 +144,7 @@ export function AppShell({ children }: AppShellProps) {
         initialPanel={initialPanel}
       />
       <InstallPrompt />
+      <Toaster />
     </div>
   )
 }

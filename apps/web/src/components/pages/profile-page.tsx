@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Compass, Info, Loader2, LogOut } from "lucide-react"
+import { Clock, Compass, Heart, Info, Loader2, LogOut, Medal, Trophy } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
@@ -12,6 +12,7 @@ import { ListenerBadges } from "@/components/profile/listener-badges"
 import { ListeningStats } from "@/components/profile/listening-stats"
 import { ProfileEditSection } from "@/components/profile/profile-edit-section"
 import { ProfileHeader } from "@/components/profile/profile-header"
+import { AppPreferences } from "@/components/profile/app-preferences"
 import { StorageSection } from "@/components/profile/storage-section"
 import { TopList } from "@/components/profile/top-list"
 import { WrappedBanner } from "@/components/wrapped/wrapped-banner"
@@ -150,27 +151,48 @@ export function ProfilePage() {
   if (!user) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 pt-6 md:px-6">
-        <h2 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
+        <h1 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
           Perfil
-        </h2>
-        <EmptyState
-          variant="empty"
-          message={
-            supabaseConfigured
-              ? "Inicia sessão para veres as tuas estatísticas e favoritos."
-              : "A autenticação ainda não está configurada."
-          }
-        />
+        </h1>
         {supabaseConfigured ? (
-          <Button
-            type="button"
-            className="self-start"
-            onClick={() => setSignInOpen(true)}
-          >
-            Iniciar sessão
-          </Button>
-        ) : null}
+          <section className="border-border bg-card flex flex-col gap-4 rounded-xl border p-5">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-foreground text-base font-semibold tracking-tight">
+                O teu perfil de escuteiro
+              </h2>
+              <p className="text-muted-foreground text-sm text-pretty">
+                Inicia sessão para veres as tuas estatísticas e favoritos.
+              </p>
+            </div>
+            <ul className="flex flex-col gap-2.5 text-sm">
+              {[
+                { Icon: Clock, text: "Quanto tempo já ouviste, em dias, horas e minutos" },
+                { Icon: Trophy, text: "O teu top 5 de músicas e artistas" },
+                { Icon: Medal, text: "Distinções semanais para os maiores ouvintes" },
+                { Icon: Heart, text: "Favoritos e playlists em todos os teus dispositivos" },
+              ].map(({ Icon, text }) => (
+                <li key={text} className="text-foreground flex items-center gap-3">
+                  <Icon className="text-primary size-4 shrink-0" aria-hidden />
+                  {text}
+                </li>
+              ))}
+            </ul>
+            <Button
+              type="button"
+              className="self-start"
+              onClick={() => setSignInOpen(true)}
+            >
+              Iniciar sessão
+            </Button>
+          </section>
+        ) : (
+          <EmptyState
+            variant="empty"
+            message="A autenticação ainda não está configurada."
+          />
+        )}
         <StorageSection />
+        <AppPreferences />
         <Link
           to="/sobre"
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 self-start text-sm"
@@ -273,7 +295,7 @@ export function ProfilePage() {
         <ProfileEditSection />
 
       <section className="border-border bg-card rounded-md border p-4">
-        <h3 className="text-muted-foreground mb-2 text-xs uppercase tracking-wider">
+        <h3 className="text-muted-foreground mb-2 text-xs font-medium">
           Tutorial
         </h3>
         <div className="flex items-center justify-between gap-3">
@@ -298,7 +320,7 @@ export function ProfilePage() {
       </section>
 
       <section className="border-border bg-card flex flex-col gap-4 rounded-md border p-4">
-        <h3 className="text-muted-foreground text-xs uppercase tracking-wider">
+        <h3 className="text-muted-foreground text-xs font-medium">
           Privacidade
         </h3>
         <button
@@ -377,6 +399,8 @@ export function ProfilePage() {
       <ListeningStats stats={listeningStats} />
 
       <StorageSection />
+
+      <AppPreferences />
 
       <TopList
         title="Top 5 músicas"

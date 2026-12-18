@@ -49,9 +49,32 @@
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
     --font-sans: "Geist Variable", sans-serif;
+    --color-success: var(--success);
+    --color-live: var(--live);
+    --color-medal-gold: var(--medal-gold);
+    --color-medal-silver: var(--medal-silver);
+    --color-medal-bronze: var(--medal-bronze);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --animate-marquee: marquee 12s ease-in-out infinite;
+    --animate-nudge: nudge 1.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+    --animate-heart-pop: heart-pop 360ms cubic-bezier(0.23, 1, 0.32, 1);
     --animate-accordion-down: accordion-down 0.2s ease-out;
     --animate-accordion-up: accordion-up 0.2s ease-out;
+}
+
+/* A soft downward nudge for pointers (replaces animate-bounce, whose
+   hard ease-in drop reads as a toy). */
+@keyframes nudge {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(6px); }
+}
+
+@keyframes heart-pop {
+    0% { transform: scale(0.8); }
+    45% { transform: scale(1.18); }
+    100% { transform: scale(1); }
 }
 
 @keyframes accordion-down {
@@ -91,26 +114,34 @@
 }
 
 /*
- * ScoutBangers palette — red #7B2D26 + white/dark surface.
- * Light: near-white #F0F3F5 background, red text/accents.
- * Dark:  near-black #1A1110 background, red text/accents.
+ * ScoutBangers palette — maroon #7B2D26 + white/dark surface.
+ * Light: near-white #F0F3F5 background, deep maroon-brown ink for text,
+ *        maroon reserved for brand and interactive elements.
+ * Dark:  near-black #1A1110 background, warm off-white text.
+ * Muted text is a solid colour, not an alpha of the ink: alpha on the
+ * cool background landed at ~2.9:1 and failed AA everywhere.
  */
 :root {
     --background: #f0f3f5;
-    --foreground: #7b2d26;
-    --card: #f0f3f5;
-    --card-foreground: #7b2d26;
-    --popover: #f0f3f5;
-    --popover-foreground: #7b2d26;
+    --foreground: #3a1a16;
+    --card: #f9fafb;
+    --card-foreground: #3a1a16;
+    --popover: #f9fafb;
+    --popover-foreground: #3a1a16;
     --primary: #7b2d26;
     --primary-foreground: #f0f3f5;
     --secondary: rgb(123 45 38 / 0.08);
     --secondary-foreground: #7b2d26;
     --muted: rgb(123 45 38 / 0.05);
-    --muted-foreground: rgb(123 45 38 / 0.55);
+    --muted-foreground: #80605b;
     --accent: rgb(123 45 38 / 0.1);
-    --accent-foreground: #7b2d26;
-    --destructive: #7b2d26;
+    --accent-foreground: #3a1a16;
+    --destructive: #b42318;
+    --success: #24693f;
+    --live: #d9541e;
+    --medal-gold: #b07d0a;
+    --medal-silver: #7d8690;
+    --medal-bronze: #9a5a26;
     --border: rgb(123 45 38 / 0.15);
     --input: rgb(123 45 38 / 0.15);
     --ring: #7b2d26;
@@ -120,8 +151,13 @@
     --chart-4: rgb(123 45 38 / 0.4);
     --chart-5: rgb(123 45 38 / 0.2);
     --radius: 0.5rem;
+    /* Motion curves, also exposed as runtime vars for inline styles
+       (the @theme inline copies are compiled into utilities only). */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --sidebar: #f0f3f5;
-    --sidebar-foreground: #7b2d26;
+    --sidebar-foreground: #3a1a16;
     --sidebar-primary: #7b2d26;
     --sidebar-primary-foreground: #f0f3f5;
     --sidebar-accent: rgb(123 45 38 / 0.08);
@@ -142,10 +178,15 @@
     --secondary: rgb(192 82 74 / 0.12);
     --secondary-foreground: #f0d8d6;
     --muted: rgb(192 82 74 / 0.08);
-    --muted-foreground: rgb(240 216 214 / 0.55);
+    --muted-foreground: #a8908d;
     --accent: rgb(192 82 74 / 0.15);
     --accent-foreground: #f0d8d6;
-    --destructive: #c0524a;
+    --destructive: #ff7a70;
+    --success: #5fbf87;
+    --live: #f07a3e;
+    --medal-gold: #f2c230;
+    --medal-silver: #c5ccd3;
+    --medal-bronze: #d08a4f;
     --border: rgb(192 82 74 / 0.2);
     --input: rgb(192 82 74 / 0.2);
     --ring: #c0524a;
@@ -170,6 +211,23 @@
     }
   body {
     @apply bg-background text-foreground antialiased;
+    caret-color: var(--primary);
+    scrollbar-color: color-mix(in srgb, var(--primary) 30%, transparent) transparent;
+    }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 22%, transparent);
+    color: inherit;
+    }
+  /* Paragraph rag: no single word stranded on the last line. */
+  p, li, figcaption {
+    text-wrap: pretty;
+    }
+  h1, h2, h3 {
+    text-wrap: balance;
+    }
+  ::placeholder {
+    color: var(--muted-foreground);
+    opacity: 1;
     }
   /*
    * Hide the native `type="search"` clear button. We render our own X icon
@@ -184,4 +242,28 @@
     appearance: none;
     display: none;
     }
+}
+
+/*
+ * Reduced motion: keep fades (they aid comprehension), drop travel.
+ * tw-animate's slide/zoom entrances and the marquee are the movers.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee,
+  .animate-nudge,
+  .animate-heart-pop {
+    animation: none !important;
+  }
+  [class*="slide-in-from"],
+  [class*="zoom-in"] {
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+  }
+  [class*="slide-out-to"],
+  [class*="zoom-out"] {
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-exit-scale: 1 !important;
+  }
 }

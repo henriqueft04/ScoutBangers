@@ -158,9 +158,9 @@ export function ProfileHeader({
           </div>
         )}
 
-        <h2 className="text-foreground mt-1 text-center text-2xl font-semibold tracking-tight md:text-3xl">
+        <h1 className="text-foreground mt-1 text-center text-2xl font-semibold tracking-tight md:text-3xl">
           {displayName}
-        </h2>
+        </h1>
         <ScoutBadge
           regiao={regiao}
           nucleo={nucleo}

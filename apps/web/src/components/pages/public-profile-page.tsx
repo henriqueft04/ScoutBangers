@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ArrowLeft, Loader2, ListMusic } from "lucide-react"
+import { ArrowLeft, Loader2, ListMusic, UserRoundX } from "lucide-react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 
 import { EmptyState } from "@/components/library/empty-state"
@@ -10,6 +10,7 @@ import { TopList } from "@/components/profile/top-list"
 import { useAuth } from "@/hooks/useAuth"
 import { useTopStats, useUserListeningStats } from "@/hooks/useTopStats"
 import { useUserBadges } from "@/hooks/useUserBadges"
+import { friendlyError, isUuid } from "@/lib/api-error"
 import { artistHref } from "@/lib/artists"
 import { formatJoinDate } from "@/lib/format-date"
 import { supabase, supabaseConfigured } from "@/lib/supabase"
@@ -63,6 +64,9 @@ export function PublicProfilePage() {
 
   React.useEffect(() => {
     if (!supabase || !userId) return
+    // Malformed links never reach the uuid column; render() shows the
+    // not-found state for them directly.
+    if (!isUuid(userId)) return
     let cancelled = false
     void (async () => {
       const sb = supabase!
@@ -75,12 +79,12 @@ export function PublicProfilePage() {
         .maybeSingle()
       if (cancelled) return
       if (profileRes.error) {
-        setError(profileRes.error.message)
+        setError(friendlyError(profileRes.error, "Não foi possível carregar este perfil."))
         setLoading(false)
         return
       }
       if (!profileRes.data) {
-        setError("Este perfil não existe.")
+        setError("not-found")
         setLoading(false)
         return
       }
@@ -139,7 +143,9 @@ export function PublicProfilePage() {
     )
   }
 
-  if (loading) {
+  const invalidId = !isUuid(userId)
+
+  if (loading && !invalidId) {
     return (
       <div className="mx-auto w-full max-w-3xl px-3 pt-6 md:px-6">
         <Loader2 className="text-muted-foreground mx-auto size-6 animate-spin" />
@@ -147,10 +153,31 @@ export function PublicProfilePage() {
     )
   }
 
-  if (error || !profile) {
+  if (invalidId || error || !profile) {
     return (
       <div className="mx-auto w-full max-w-3xl px-3 pt-6 md:px-6">
-        <EmptyState variant="error" message={error ?? "Perfil não encontrado."} />
+        {!invalidId && error && error !== "not-found" ? (
+          <EmptyState
+            variant="error"
+            title="Não foi possível abrir o perfil"
+            message={error}
+          />
+        ) : (
+          <EmptyState
+            variant="empty"
+            icon={UserRoundX}
+            title="Não encontrámos este escuteiro"
+            message="O link pode estar errado ou o perfil já não existe."
+            action={
+              <Link
+                to="/"
+                className="text-primary text-sm font-medium underline underline-offset-4"
+              >
+                Voltar ao início
+              </Link>
+            }
+          />
+        )}
       </div>
     )
   }
@@ -223,7 +250,7 @@ export function PublicProfilePage() {
       />
 
       <section className="flex flex-col gap-2">
-        <h3 className="text-muted-foreground text-xs uppercase tracking-wider">
+        <h3 className="text-muted-foreground text-xs font-medium">
           Playlists públicas
         </h3>
         {playlists === null ? (

@@ -47,6 +47,8 @@ import {
   deletePlaylistCover,
   uploadPlaylistCoverBlob,
 } from "@/lib/avatar-upload"
+import { friendlyError } from "@/lib/api-error"
+import { toast } from "@/lib/toast"
 import { formatBytes } from "@/lib/format"
 import { shareUrl } from "@/lib/share"
 import {
@@ -174,7 +176,11 @@ export function PlaylistDetailPage() {
           getStaleCached<CachedPlaylistMeta>(key)
         )
         setError(
-          hasFallback ? null : (rowErr?.message ?? "Playlist não encontrada")
+          hasFallback
+            ? null
+            : rowErr
+              ? friendlyError(rowErr, "Não foi possível abrir esta playlist.")
+              : "Esta playlist não existe ou é privada."
         )
         return
       }
@@ -270,7 +276,7 @@ export function PlaylistDetailPage() {
       .eq("id", playlist.id)
     if (error) {
       setPlaylist(original)
-      setError(error.message)
+      setError(friendlyError(error, "Não foi possível mudar a visibilidade."))
       return
     }
     setCached(
@@ -353,7 +359,7 @@ export function PlaylistDetailPage() {
           position: Math.floor(Date.now() / 1000),
         })
       if (insertError) {
-        setError(insertError.message)
+        setError(friendlyError(insertError, "Não foi possível adicionar a música."))
         return
       }
     }
@@ -420,7 +426,7 @@ export function PlaylistDetailPage() {
       .update({ name })
       .eq("id", playlist.id)
     if (renameError) {
-      setError(renameError.message)
+      setError(friendlyError(renameError, "Não foi possível mudar o nome."))
       return
     }
     setSongIds({ ...playlist, name })
@@ -445,7 +451,7 @@ export function PlaylistDetailPage() {
       .delete()
       .eq("id", playlist.id)
     if (deleteError) {
-      setError(deleteError.message)
+      setError(friendlyError(deleteError, "Não foi possível apagar a playlist."))
       return
     }
     removeCached(playlistDetailCacheKey(playlist.id))
@@ -472,7 +478,7 @@ export function PlaylistDetailPage() {
     // actually confirmed — e.g. offline, this used to silently update the
     // UI as if it worked while the song stayed in the playlist server-side.
     if (deleteError) {
-      setError(deleteError.message)
+      setError(friendlyError(deleteError, "Não foi possível remover a música."))
       return
     }
     const next = {
@@ -569,9 +575,9 @@ export function PlaylistDetailPage() {
               </Button>
             </form>
           ) : (
-            <h2 className="text-foreground text-2xl font-bold tracking-tight break-words md:text-3xl">
+            <h1 className="text-foreground text-2xl font-bold tracking-tight break-words md:text-3xl">
               {playlist?.name ?? "Playlist"}
-            </h2>
+            </h1>
           )}
           {playlist && owner?.id === playlist.owner_id ? (
             acceptedCollaborators.length > 0 ? (
@@ -866,7 +872,14 @@ export function PlaylistDetailPage() {
           onRemoveCover={() => void handleCoverRemove()}
           onTogglePublic={() => void togglePublic()}
           onCollaborators={() => setCollabOpen(true)}
-          onQueue={() => queueAddMany(playlist.song_ids)}
+          onQueue={() => {
+            queueAddMany(playlist.song_ids)
+            const n = playlist.song_ids.length
+            toast(
+              n === 1 ? "1 música adicionada à fila" : `${n} músicas adicionadas à fila`,
+              playlist.name
+            )
+          }}
           onDownload={requestOfflineDownload}
           onLeave={() => setConfirmingLeave(true)}
           onDelete={handleDelete}

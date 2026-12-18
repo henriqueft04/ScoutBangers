@@ -3,7 +3,7 @@
  * "Inscreveu-se a …" line under profile headers.
  */
 export function formatJoinDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
+  return new Date(iso).toLocaleDateString("pt-PT", {
     year: "numeric",
     month: "long",
     day: "numeric",

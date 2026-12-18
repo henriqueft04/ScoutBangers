@@ -1,10 +1,11 @@
 import * as React from "react"
 import { ShieldAlert, Check, X, Play, Pause, Edit3 } from "lucide-react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { cn } from "@workspace/ui/lib/utils"
+import { EmptyState } from "@/components/library/empty-state"
 import { useAuth } from "@/hooks/useAuth"
 import { supabase } from "@/lib/supabase"
 import { AdminBanners } from "./admin-banners"
@@ -132,7 +133,7 @@ function SubmissionRow({
             </Button>
           )}
           <Button 
-            className="flex-1 sm:flex-none bg-green-500/10 text-green-500 hover:bg-green-500/20 border-green-500/20 border"
+            className="flex-1 sm:flex-none bg-success/10 text-success hover:bg-success/20 border-success/20 border"
             disabled={actionLoading === sub.id}
             onClick={handleApprove}
           >
@@ -191,7 +192,7 @@ function SubmissionRow({
 }
 
 export function AdminPage() {
-  const { profile } = useAuth()
+  const { profile, user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
 
   const [tab, setTab] = React.useState<"pending" | "rejected" | "songs" | "banners">("pending")
@@ -341,7 +342,29 @@ export function AdminPage() {
     }
   }, [])
 
-  if (!profile?.is_admin) return null
+  if (!profile?.is_admin) {
+    // Still resolving who this is: render nothing rather than flash the
+    // "not allowed" state at an admin whose profile is a beat behind.
+    if (authLoading || (user && !profile)) return null
+    return (
+      <div className="mx-auto w-full max-w-3xl px-3 pt-6 md:px-6">
+        <EmptyState
+          variant="empty"
+          icon={ShieldAlert}
+          title="Esta zona é só para admins"
+          message="Se achas que devias ter acesso, fala com quem gere o ScoutBangers."
+          action={
+            <Link
+              to="/"
+              className="text-primary text-sm font-medium underline underline-offset-4"
+            >
+              Voltar ao início
+            </Link>
+          }
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="flex w-full flex-col p-4 pb-32 sm:p-6 md:p-8">
@@ -421,7 +444,7 @@ export function AdminPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="w-full max-w-sm bg-card rounded-xl shadow-lg border border-border overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="p-6 text-center flex flex-col items-center">
-              <div className={cn("size-12 rounded-full flex items-center justify-center mb-4", feedback.isSuccess ? "bg-green-500/10 text-green-500" : "bg-destructive/10 text-destructive")}>
+              <div className={cn("size-12 rounded-full flex items-center justify-center mb-4", feedback.isSuccess ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>
                 {feedback.isSuccess ? <Check className="size-6" /> : <X className="size-6" />}
               </div>
               <h2 className="text-xl font-bold mb-2">{feedback.title}</h2>

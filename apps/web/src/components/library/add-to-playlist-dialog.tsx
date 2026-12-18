@@ -106,7 +106,7 @@ export function AddToPlaylistDialog({
     }
   }, [open, user, songId])
 
-  if (!open) return null
+  // No early return: BottomSheet stays mounted to animate out.
 
   // The Favorites check mirrors the shared store: the heart may have just
   // toggled it optimistically, before this dialog's fetch could see it.

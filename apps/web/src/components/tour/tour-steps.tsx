@@ -46,7 +46,7 @@ function JokeMultipleChoice({ options }: { options: JokeOption[] }) {
           ) : null}
           {/* min-w-0 lets the text shrink inside the flex row; anywhere-wrapping
               breaks a long unbroken word (a hashtag) instead of overflowing. */}
-          <p className="min-w-0 text-sm font-medium text-red-800 wrap-anywhere">
+          <p className="min-w-0 text-sm font-medium text-primary wrap-anywhere">
             {options[selected].reply}
           </p>
         </div>

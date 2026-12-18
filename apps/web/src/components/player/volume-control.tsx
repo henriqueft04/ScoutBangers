@@ -20,8 +20,8 @@ function VolumeIcon({ volume, muted }: { volume: number; muted: boolean }) {
 }
 
 /**
- * Volume slider + mute toggle. Hidden on mobile (`md:` breakpoint controlled
- * by the parent) since phones use hardware volume buttons.
+ * Volume slider + mute toggle. The player bar hides it on phones; the
+ * fullscreen player shows it at every width.
  */
 export function VolumeControl({ className, sliderClassName }: VolumeControlProps) {
   const { volume, muted, setVolume, toggleMute } = usePlayer()

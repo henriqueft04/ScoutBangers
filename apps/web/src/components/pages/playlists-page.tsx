@@ -13,6 +13,7 @@ import { PlaylistInvites } from "@/components/playlists/playlist-invites"
 import { PlaylistRow } from "@/components/playlists/playlist-row"
 import { SavedPlaylistsSection } from "@/components/playlists/saved-playlists-section"
 import { useAuth } from "@/hooks/useAuth"
+import { friendlyError } from "@/lib/api-error"
 import { FAVORITES_PLAYLIST_NAME, myPlaylistsOverview } from "@/lib/playlist-saves"
 import { getCached, getStaleCached, setCached } from "@/lib/storage"
 import { supabase } from "@/lib/supabase"
@@ -204,7 +205,7 @@ export function PlaylistsPage() {
     if (!supabase || !user) return
     const { error } = await supabase.from("playlists").delete().eq("id", id)
     if (error) {
-      setError(error.message)
+      setError(friendlyError(error, "Não foi possível apagar a playlist."))
       return
     }
     const next = playlists ? playlists.filter((p) => p.id !== id) : playlists
@@ -224,7 +225,7 @@ export function PlaylistsPage() {
       .from("playlists")
       .insert({ user_id: user.id, name: newName.trim(), is_public: false })
     if (error) {
-      setError(error.message)
+      setError(friendlyError(error, "Não foi possível criar a playlist."))
       return
     }
     setNewName("")
@@ -243,20 +244,18 @@ export function PlaylistsPage() {
   if (!user) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 pt-6 md:px-6">
-        <h2 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
+        <h1 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
           Playlists
-        </h2>
-        <EmptyState
-          variant="empty"
-          message="Inicia sessão para criar e guardar playlists."
-        />
-        <Button
-          type="button"
-          className="self-start"
-          onClick={() => setSignInOpen(true)}
-        >
-          Iniciar sessão
-        </Button>
+        </h1>
+        <div className="border-border bg-card flex items-center justify-between gap-4 rounded-xl border px-4 py-3">
+          <p className="text-muted-foreground text-sm text-pretty">
+            Inicia sessão para criar e guardar playlists.
+          </p>
+          <Button type="button" size="sm" onClick={() => setSignInOpen(true)}>
+            Iniciar sessão
+          </Button>
+        </div>
+        <DiscoverPlaylists />
         <SignInDialog open={signInOpen} onClose={() => setSignInOpen(false)} />
       </div>
     )
@@ -265,9 +264,9 @@ export function PlaylistsPage() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-3 pt-3 pb-4 md:px-6 md:pt-4">
       <header className="flex items-center justify-between">
-        <h2 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
+        <h1 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
           Playlists
-        </h2>
+        </h1>
         {tab === "minhas" ? (
           <Button
             type="button"
@@ -326,7 +325,11 @@ export function PlaylistsPage() {
           {loading && !playlists ? (
             <EmptyState variant="loading" />
           ) : error && (!playlists || playlists.length === 0) ? (
-            <EmptyState variant="error" message={error} />
+            <EmptyState
+              variant="error"
+              title="Não foi possível carregar as playlists"
+              message={error}
+            />
           ) : !playlists || playlists.length === 0 ? (
             <EmptyState
               variant="empty"

@@ -50,7 +50,7 @@ function AddSongRow({
       aria-pressed={added}
       className="hover:bg-accent/40 flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left transition-colors"
     >
-      <TrackArtwork meta={meta} className="size-10" />
+      <TrackArtwork meta={meta} label={displayTitle(song, meta)} className="size-10" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">
           {displayTitle(song, meta)}
@@ -90,7 +90,7 @@ export function AddSongsSheet({
   const filtered = useFilteredSongs(songs, debounced)
   const inPlaylist = React.useMemo(() => new Set(songIds), [songIds])
 
-  if (!open) return null
+  // No early return: BottomSheet stays mounted to animate out.
 
   const visible = filtered.slice(0, MAX_VISIBLE)
 

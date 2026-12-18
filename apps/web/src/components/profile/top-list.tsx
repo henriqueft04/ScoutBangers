@@ -30,7 +30,7 @@ interface TopListProps {
 export function TopList({ title, items, emptyMessage, className }: TopListProps) {
   return (
     <section className={cn("flex flex-col gap-2", className)}>
-      <h3 className="text-muted-foreground text-xs uppercase tracking-wider">
+      <h3 className="text-muted-foreground text-xs font-medium">
         {title}
       </h3>
       {items === null ? (

@@ -7,6 +7,8 @@ import { cn } from "@workspace/ui/lib/utils"
 import { usePlayer } from "@/hooks/usePlayer"
 import { useTrackVisuals } from "@/hooks/useTrackVisuals"
 import { displayArtist, displayTitle } from "@/lib/song-display"
+import { formatCount } from "@/lib/format"
+import { toast } from "@/lib/toast"
 import type { Song } from "@/lib/types"
 
 import { FavoriteButton } from "./favorite-button"
@@ -94,6 +96,12 @@ export function SongRow({
   const startYRef = React.useRef<number | null>(null)
   const swipingRef = React.useRef(false)
   const pointerIdRef = React.useRef<number | null>(null)
+  // Set when a horizontal swipe commits; read (and cleared) by onClick.
+  // `offset` can't be used for this: it is reset to 0 on pointerup and
+  // React re-renders before the click fires, so the click saw 0 and
+  // started the song the user had just queued.
+  const didSwipeRef = React.useRef(false)
+  const crossedRef = React.useRef(false)
   const [offset, setOffset] = React.useState(0)
   const [enqueueFlash, setEnqueueFlash] = React.useState(false)
 
@@ -103,6 +111,7 @@ export function SongRow({
     startXRef.current = event.clientX
     startYRef.current = event.clientY
     swipingRef.current = false
+    didSwipeRef.current = false
     pointerIdRef.current = event.pointerId
   }
 
@@ -130,13 +139,21 @@ export function SongRow({
       }
     }
     if (swipingRef.current && dx > 0) {
-      setOffset(Math.min(dx, SWIPE_MAX_PX))
+      const next = Math.min(dx, SWIPE_MAX_PX)
+      // One tick of haptic feedback the moment the swipe would count.
+      const crossed = next >= SWIPE_THRESHOLD_PX
+      if (crossed && !crossedRef.current) navigator.vibrate?.(8)
+      crossedRef.current = crossed
+      setOffset(next)
     }
   }
 
   const onPointerEnd = () => {
+    if (swipingRef.current) didSwipeRef.current = true
+    crossedRef.current = false
     if (swipingRef.current && offset >= SWIPE_THRESHOLD_PX) {
       queueAdd(song.id)
+      toast("Adicionada à fila", title)
       setEnqueueFlash(true)
       window.setTimeout(() => setEnqueueFlash(false), 700)
     }
@@ -153,12 +170,19 @@ export function SongRow({
       <div
         aria-hidden
         className={cn(
-          "absolute inset-y-0 left-0 flex items-center justify-start rounded-md pl-4 transition-opacity",
-          "bg-primary/10 text-primary",
+          "absolute inset-y-0 left-0 flex items-center justify-start rounded-md pl-4 transition-[opacity,background-color] duration-150",
+          offset >= SWIPE_THRESHOLD_PX || enqueueFlash
+            ? "bg-primary/20 text-primary"
+            : "bg-primary/10 text-primary",
           offset > 8 || enqueueFlash ? "opacity-100" : "opacity-0"
         )}
       >
-        <ListPlus className="size-5" />
+        <ListPlus
+          className={cn(
+            "size-5 transition-transform duration-150 ease-[var(--ease-out)]",
+            offset >= SWIPE_THRESHOLD_PX && "scale-[1.15]"
+          )}
+        />
         <span className="ml-2 text-xs font-medium uppercase tracking-wider">
           {enqueueFlash ? "Adicionada" : "Fila"}
         </span>
@@ -168,7 +192,8 @@ export function SongRow({
         tabIndex={0}
         onClick={(event) => {
           // Treat as a tap only when no real swipe happened.
-          if (offset > 4) {
+          if (didSwipeRef.current || offset > 4) {
+            didSwipeRef.current = false
             event.preventDefault()
             return
           }
@@ -185,7 +210,10 @@ export function SongRow({
         }
         style={{
           transform: offset > 0 ? `translateX(${offset}px)` : undefined,
-          transition: offset > 0 ? "none" : "transform 200ms ease-out",
+          transition:
+            offset > 0
+              ? "none"
+              : "transform 240ms var(--ease-out), background-color 150ms ease",
         }}
         className={cn(
           "group/row bg-background flex w-full touch-pan-y cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-left",
@@ -199,8 +227,10 @@ export function SongRow({
           <span
             aria-hidden
             className={cn(
-              "w-5 shrink-0 text-center text-base font-semibold tabular-nums md:w-6",
-              isCurrent ? "text-primary" : "text-muted-foreground"
+              "w-6 shrink-0 text-center font-semibold tabular-nums tracking-tight md:w-7",
+              // The podium reads heavier than the rest of the chart.
+              rank <= 3 ? "text-xl text-foreground" : "text-base text-muted-foreground",
+              isCurrent && "text-primary"
             )}
           >
             {rank}
@@ -208,6 +238,7 @@ export function SongRow({
         ) : null}
         <TrackArtwork
           meta={meta}
+          label={title}
           className="size-10 md:size-11"
           overlay={
             <span
@@ -241,7 +272,7 @@ export function SongRow({
             if (!showArtist && !showCount) return null
             const countLabel =
               showCount
-                ? `${playCount!.toLocaleString()} ${
+                ? `${formatCount(playCount!)} ${
                     playCount === 1 ? "reprodução" : "reproduções"
                   }`
                 : null
@@ -269,6 +300,7 @@ export function SongRow({
           onClick={(event) => {
             event.stopPropagation()
             queueAdd(song.id)
+            toast("Adicionada à fila", title)
           }}
           className="text-muted-foreground hover:text-foreground touch-manipulation"
         >

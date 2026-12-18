@@ -19,7 +19,7 @@ interface BottomSheetProps {
  *   - Tap the dim backdrop to close.
  *   - On mobile, drag the top "pill" handle downward to dismiss
  *     (drag is gated to the handle so the inner list still scrolls
- *     normally). Releasing past 100 px or with downward velocity
+ *     normally). Releasing past 25 % of the screen or with downward velocity
  *     above 500 px/s triggers close.
  *   - On desktop the pill is hidden — close via the X inside the
  *     panel or by clicking outside.
@@ -42,16 +42,13 @@ export function BottomSheet({
 
   if (!open) return null
 
-  // Dismiss only when the user has dragged the sheet a substantial
-  // distance — about 40 % of the viewport height. A quick swipe with
-  // a small offset is treated as "didn't really mean it" and the
-  // sheet snaps back. Velocity is intentionally NOT a trigger so a
-  // careless flick doesn't close it; the user has to commit to the
-  // gesture.
+  // Dismiss on a committed pull (a quarter of the viewport) or a
+  // deliberate flick. 500px/s ignores a careless twitch but doesn't make
+  // the thumb travel 40% of the screen, which the old rule required.
   const handleDragEnd = (_: unknown, info: PanInfo) => {
     const threshold =
-      typeof window !== "undefined" ? window.innerHeight * 0.4 : 300
-    if (info.offset.y > threshold) onClose()
+      typeof window !== "undefined" ? window.innerHeight * 0.25 : 200
+    if (info.offset.y > threshold || info.velocity.y > 500) onClose()
   }
 
   return (
@@ -88,8 +85,10 @@ export function BottomSheet({
         onDragEnd={handleDragEnd}
         initial={{ y: "100%" }}
         animate={{ y: 0 }}
-        exit={{ y: "100%" }}
         transition={{ type: "spring", stiffness: 380, damping: 35 }}
+        // Exit faster than the entrance: the system is responding, not
+        // presenting.
+        exit={{ y: "100%", transition: { duration: 0.22, ease: [0.23, 1, 0.32, 1] } }}
         className={cn(
           "bg-card text-card-foreground border-border relative flex h-[78%] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border shadow-2xl md:h-[80vh] md:rounded-2xl",
           className

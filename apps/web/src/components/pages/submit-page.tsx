@@ -5,6 +5,7 @@ import { Upload, X, FileAudio, ImageIcon, Check } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { cn } from "@workspace/ui/lib/utils"
+import { SignInDialog } from "@/components/auth/sign-in-dialog"
 import { ImageCropper } from "@/components/profile/image-cropper"
 import { toCoverFile } from "@/lib/cover-file"
 import { useAuth } from "@/hooks/useAuth"
@@ -42,6 +43,8 @@ async function normalizeCover(file: File): Promise<File> {
 export function SubmitPage() {
   const navigate = useNavigate()
   const { session } = useAuth()
+  const [signInOpen, setSignInOpen] = React.useState(false)
+  const signedIn = Boolean(session?.user.id)
   
   const [title, setTitle] = React.useState("")
   const [artist, setArtist] = React.useState("")
@@ -130,7 +133,19 @@ export function SubmitPage() {
           </div>
         </div>
 
+        {!signedIn ? (
+          <div className="border-border bg-card mb-6 flex items-center justify-between gap-4 rounded-xl border px-4 py-3">
+            <p className="text-muted-foreground text-sm text-pretty">
+              Precisas de ter sessão iniciada para submeter músicas.
+            </p>
+            <Button type="button" size="sm" onClick={() => setSignInOpen(true)}>
+              Iniciar sessão
+            </Button>
+          </div>
+        ) : null}
+
         <form onSubmit={handleSubmit} className="space-y-6">
+          <fieldset disabled={!signedIn} className="space-y-6 disabled:opacity-60">
           {error && (
             <div className="rounded-lg bg-destructive/10 p-4 text-sm text-destructive">
               {error}
@@ -289,7 +304,7 @@ export function SubmitPage() {
           <div className="pt-6">
             <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={isSubmitting}>
               {isSubmitting ? (
-                <>Enviando...</>
+                <>A enviar…</>
               ) : (
                 <>
                   <Upload className="mr-2 size-4" />
@@ -298,14 +313,16 @@ export function SubmitPage() {
               )}
             </Button>
           </div>
+          </fieldset>
         </form>
+        <SignInDialog open={signInOpen} onClose={() => setSignInOpen(false)} />
       </div>
 
       {feedback && feedback.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="w-full max-w-sm bg-card rounded-xl shadow-lg border border-border overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="p-6 text-center flex flex-col items-center">
-              <div className={cn("size-12 rounded-full flex items-center justify-center mb-4", feedback.isSuccess ? "bg-green-500/10 text-green-500" : "bg-destructive/10 text-destructive")}>
+              <div className={cn("size-12 rounded-full flex items-center justify-center mb-4", feedback.isSuccess ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>
                 {feedback.isSuccess ? <Check className="size-6" /> : <X className="size-6" />}
               </div>
               <h2 className="text-xl font-bold mb-2">{feedback.title}</h2>

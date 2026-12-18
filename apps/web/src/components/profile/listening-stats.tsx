@@ -1,12 +1,11 @@
 import { Clock, Music2 } from "lucide-react"
 
 import type { UserListeningStats } from "@/hooks/useTopStats"
+import { formatCount } from "@/lib/format"
 
 interface ListeningStatsProps {
   stats: UserListeningStats | null
 }
-
-const numberFmt = new Intl.NumberFormat("pt-PT")
 
 function breakdownTime(totalSeconds: number) {
   const days = Math.floor(totalSeconds / 86400)
@@ -30,15 +29,15 @@ export function ListeningStats({ stats }: ListeningStatsProps) {
         </div>
         <div className="flex items-end justify-around gap-2">
           {[
-            { value: days, label: "DIAS" },
-            { value: hours, label: "HORAS" },
-            { value: minutes, label: "MIN" },
+            { value: days, label: "dias" },
+            { value: hours, label: "horas" },
+            { value: minutes, label: "min" },
           ].map(({ value, label }) => (
             <div key={label} className="flex flex-col items-center gap-1">
               <span className="text-foreground text-2xl font-semibold tabular-nums leading-none">
-                {numberFmt.format(value)}
+                {formatCount(value)}
               </span>
-              <span className="text-muted-foreground text-[9px] font-medium uppercase tracking-widest">
+              <span className="text-muted-foreground text-[11px] font-medium">
                 {label}
               </span>
             </div>
@@ -55,10 +54,10 @@ export function ListeningStats({ stats }: ListeningStatsProps) {
         <div className="flex items-end justify-around">
           <div className="flex flex-col items-center gap-1">
             <span className="text-foreground text-2xl font-semibold tabular-nums leading-none">
-              {stats ? numberFmt.format(stats.totalPlays) : "0"}
+              {stats ? formatCount(stats.totalPlays) : "0"}
             </span>
-            <span className="text-muted-foreground text-[9px] font-medium uppercase tracking-widest">
-              TOTAL
+            <span className="text-muted-foreground text-[11px] font-medium">
+              total
             </span>
           </div>
         </div>

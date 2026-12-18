@@ -7,9 +7,12 @@ import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { promptInstall, useInstall } from "@/lib/install"
+import { ModalSheet } from "@/components/common/modal-sheet"
 
-// The popup shows on the 1st opening, then every 10th (11th, 21st, ...)
-// until the app is installed. An "opening" is a browser session, so
+// The popup shows on the 2nd opening, then every 10th (12th, 22nd, ...)
+// until the app is installed. Not the 1st: a first-time visitor should
+// hear a song before being asked to install anything. Phones only —
+// on desktop the header/profile entry is enough. An "opening" is a browser session, so
 // reloads and tab switches within one visit don't count.
 const OPEN_COUNT_KEY = "scoutbangers:install-prompt-opens-v1"
 const COUNTED_KEY = "scoutbangers:install-prompt-counted-session"
@@ -26,7 +29,7 @@ function shouldShowThisSession(): boolean {
     sessionStorage.setItem(COUNTED_KEY, "1")
     const opens = (Number(localStorage.getItem(OPEN_COUNT_KEY)) || 0) + 1
     localStorage.setItem(OPEN_COUNT_KEY, String(opens))
-    showThisSession = opens % SHOW_EVERY === 1
+    showThisSession = isMobileDevice() && opens % SHOW_EVERY === 2
   } catch {
     /* storage unavailable: stay quiet rather than nag every time */
   }
@@ -34,6 +37,11 @@ function shouldShowThisSession(): boolean {
 }
 
 type Platform = "ios" | "android"
+
+function isMobileDevice(): boolean {
+  if (typeof navigator === "undefined") return false
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+}
 
 function detectPlatform(): Platform {
   if (typeof navigator === "undefined") return "android"
@@ -83,6 +91,10 @@ export function InstallDialog({ open, onClose }: InstallDialogProps) {
   // selected tab matches the user's device. The effect-driven path
   // would race with the modal becoming visible.
   const [platform, setPlatform] = React.useState<Platform>(detectPlatform)
+  // The iPhone/Android switch is noise on a laptop; there the native
+  // prompt (or the Android/Chrome steps, which match desktop Chrome)
+  // is all that's needed.
+  const [mobile] = React.useState(isMobileDevice)
   // iOS: swap the dialog for a pointer at Safari's toolbar.
   const [hintRequested, setHintRequested] = React.useState(false)
   const hintOpen = open && hintRequested
@@ -106,7 +118,6 @@ export function InstallDialog({ open, onClose }: InstallDialogProps) {
     return () => window.removeEventListener("keydown", handler)
   }, [open, dismiss])
 
-  if (!open) return null
 
   if (hintOpen) {
     return createPortal(
@@ -125,161 +136,156 @@ export function InstallDialog({ open, onClose }: InstallDialogProps) {
             Toca em qualquer sítio para fechar.
           </p>
         </div>
-        <ArrowDown className="text-primary mt-2 size-9 animate-bounce" />
+        <ArrowDown className="text-primary animate-nudge mt-2 size-9" />
       </div>,
       document.body
     )
   }
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Instalar ScoutBangers"
-      className="bg-background/80 fixed inset-0 z-50 flex items-end justify-center p-0 backdrop-blur-sm md:items-center md:p-4"
-      onClick={dismiss}
+  return (
+    <ModalSheet
+      open={open}
+      onClose={dismiss}
+      ariaLabel="Instalar ScoutBangers"
+      className="flex max-w-md flex-col gap-4 p-6"
+      style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
     >
-      <div
-        className="bg-card text-card-foreground border-border animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:fade-in flex w-full max-w-md flex-col gap-4 rounded-t-2xl border p-6 shadow-xl duration-200 ease-out md:rounded-2xl"
-        onClick={(event) => event.stopPropagation()}
-        style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <img
-              src="/icon-header.png"
-              alt=""
-              className="h-9 w-auto rounded-md"
-            />
-            <h2 className="text-foreground text-base font-semibold tracking-tight">
-              Ainda não instalaste a app?
-            </h2>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={dismiss}
-            aria-label="Fechar"
-          >
-            <X />
-          </Button>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <img
+            src="/icon-header.png"
+            alt=""
+            className="h-9 w-auto rounded-md"
+          />
+          <h2 className="text-foreground text-base font-semibold tracking-tight">
+            Ainda não instalaste a app?
+          </h2>
         </div>
-
-        <p className="text-muted-foreground text-sm leading-relaxed">
-          A app funciona muuuito melhor quando está instalada! Instala-a no teu
-          ecrã principal para uma experiência mais smooth: abre
-          instantaneamente, controla a música no ecrã de
-          bloqueio, e funciona melhor offline depois de transferires as
-          músicas. Não sabes como instalar? Escolhe o teu sistema e já te explico 🏃.
-        </p>
-
-        <div
-          role="tablist"
-          aria-label="Escolhe o teu sistema"
-          className="bg-muted/40 grid grid-cols-2 gap-1 rounded-md p-1"
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={dismiss}
+          aria-label="Fechar"
         >
-          <PlatformTab
-            active={platform === "ios"}
-            onClick={() => setPlatform("ios")}
-            icon={<Apple className="size-4" />}
-            label="iPhone"
-          />
-          <PlatformTab
-            active={platform === "android"}
-            onClick={() => setPlatform("android")}
-            icon={<Smartphone className="size-4" />}
-            label="Android"
-          />
-        </div>
+          <X />
+        </Button>
+      </div>
 
-        {platform === "android" && canPrompt ? (
-          <Button type="button" onClick={handleNativeInstall}>
-            <Download />
-            Instalar app
-          </Button>
-        ) : platform === "ios" ? (
-          <PlatformInstructions
-            icon={<Apple className="size-4" />}
-            title="iPhone — Safari"
-          >
-            <ol className="ml-5 list-decimal space-y-1">
-              <li>
-                Abre esta app no <strong className="text-foreground">Safari</strong>{" "}
-                (não funciona no Chrome do iPhone).
-              </li>
-              <li>
-                Toca no botão{" "}
-                <strong className="text-foreground">Partilhar</strong> na barra
-                inferior (quadrado com seta para cima).
-              </li>
-              <li>
-                Desliza para baixo e escolhe{" "}
-                <strong className="text-foreground">
-                  Adicionar ao Ecrã Principal
-                </strong>
-                .
-              </li>
-              <li>
-                Toca em <strong className="text-foreground">Adicionar</strong>{" "}
-                no canto superior direito. O ícone aparece no teu ecrã
-                principal.
-              </li>
-            </ol>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="mt-3 w-full"
-              onClick={() => setHintRequested(true)}
-            >
-              <ArrowDown />
-              Mostrar onde tocar
-            </Button>
-          </PlatformInstructions>
-        ) : (
-          <PlatformInstructions
-            icon={<Smartphone className="size-4" />}
-            title="Android — Chrome ou Brave"
-          >
-            <ol className="ml-5 list-decimal space-y-1">
-              <li>
-                Abre o menu do browser (três pontos no canto superior direito).
-              </li>
-              <li>
-                Escolhe{" "}
-                <strong className="text-foreground">Instalar app</strong> ou{" "}
-                <strong className="text-foreground">
-                  Adicionar ao ecrã principal
-                </strong>
-                .
-              </li>
-              <li>
-                Confirma na janela que aparece. O ícone fica disponível no
-                ecrã principal, junto às outras apps.
-              </li>
-            </ol>
-          </PlatformInstructions>
-        )}
+      <p className="text-muted-foreground text-sm leading-relaxed">
+        A app funciona muuuito melhor quando está instalada! Instala-a no teu
+        ecrã principal para uma experiência mais smooth: abre
+        instantaneamente, controla a música no ecrã de
+        bloqueio, e funciona melhor offline depois de transferires as
+        músicas. Não sabes como instalar? Escolhe o teu sistema e já te explico 🏃.
+      </p>
 
-        <div className="flex flex-col gap-2 pt-2">
-          <Button type="button" onClick={dismiss}>
-            Já percebi
-          </Button>
+      {mobile ? (
+      <div
+        role="tablist"
+        aria-label="Escolhe o teu sistema"
+        className="bg-muted/40 grid grid-cols-2 gap-1 rounded-md p-1"
+      >
+        <PlatformTab
+          active={platform === "ios"}
+          onClick={() => setPlatform("ios")}
+          icon={<Apple className="size-4" />}
+          label="iPhone"
+        />
+        <PlatformTab
+          active={platform === "android"}
+          onClick={() => setPlatform("android")}
+          icon={<Smartphone className="size-4" />}
+          label="Android"
+        />
+      </div>
+      ) : null}
+
+      {platform === "android" && canPrompt ? (
+        <Button type="button" onClick={handleNativeInstall}>
+          <Download />
+          Instalar app
+        </Button>
+      ) : platform === "ios" ? (
+        <PlatformInstructions
+          icon={<Apple className="size-4" />}
+          title="iPhone — Safari"
+        >
+          <ol className="ml-5 list-decimal space-y-1">
+            <li>
+              Abre esta app no <strong className="text-foreground">Safari</strong>{" "}
+              (não funciona no Chrome do iPhone).
+            </li>
+            <li>
+              Toca no botão{" "}
+              <strong className="text-foreground">Partilhar</strong> na barra
+              inferior (quadrado com seta para cima).
+            </li>
+            <li>
+              Desliza para baixo e escolhe{" "}
+              <strong className="text-foreground">
+                Adicionar ao Ecrã Principal
+              </strong>
+              .
+            </li>
+            <li>
+              Toca em <strong className="text-foreground">Adicionar</strong>{" "}
+              no canto superior direito. O ícone aparece no teu ecrã
+              principal.
+            </li>
+          </ol>
           <Button
             type="button"
-            variant="ghost"
-            asChild
-            className="text-muted-foreground hover:text-foreground"
+            variant="secondary"
+            size="sm"
+            className="mt-3 w-full"
+            onClick={() => setHintRequested(true)}
           >
-            <Link to="/sobre" onClick={dismiss}>
-              Saber mais sobre a app
-            </Link>
+            <ArrowDown />
+            Mostrar onde tocar
           </Button>
-        </div>
+        </PlatformInstructions>
+      ) : (
+        <PlatformInstructions
+          icon={<Smartphone className="size-4" />}
+          title="Android — Chrome ou Brave"
+        >
+          <ol className="ml-5 list-decimal space-y-1">
+            <li>
+              Abre o menu do browser (três pontos no canto superior direito).
+            </li>
+            <li>
+              Escolhe{" "}
+              <strong className="text-foreground">Instalar app</strong> ou{" "}
+              <strong className="text-foreground">
+                Adicionar ao ecrã principal
+              </strong>
+              .
+            </li>
+            <li>
+              Confirma na janela que aparece. O ícone fica disponível no
+              ecrã principal, junto às outras apps.
+            </li>
+          </ol>
+        </PlatformInstructions>
+      )}
+
+      <div className="flex flex-col gap-2 pt-2">
+        <Button type="button" variant="outline" onClick={dismiss}>
+          Já percebi
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          asChild
+          className="text-muted-foreground hover:text-foreground"
+        >
+          <Link to="/sobre" onClick={dismiss}>
+            Saber mais sobre a app
+          </Link>
+        </Button>
       </div>
-    </div>,
-    document.body
+    </ModalSheet>
   )
 }
 
