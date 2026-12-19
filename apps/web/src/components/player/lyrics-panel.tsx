@@ -12,9 +12,15 @@ import {
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { SignInDialog } from "@/components/auth/sign-in-dialog"
+import { KaraokeView } from "@/components/player/karaoke-view"
+import { LyricsEditor } from "@/components/player/lyrics-editor"
+import { ConfirmDialog } from "@/components/profile/confirm-dialog"
 import { useArtworkTint } from "@/hooks/useArtworkTint"
+import { useAuth } from "@/hooks/useAuth"
 import { useChords, useLyrics } from "@/hooks/useLyrics"
 import { usePlayer } from "@/hooks/usePlayer"
+import { useSongLyrics } from "@/hooks/useSongLyrics"
 import { useTrackMetadata } from "@/hooks/useTrackMetadata"
 import {
   getLyricsLinkFor,
@@ -24,7 +30,19 @@ import {
   readChordsPreference,
   writeChordsPreference,
 } from "@/lib/lyrics"
+import { fingerprint, loadDraft } from "@/lib/lyrics-draft"
 import { displayArtist, displayTitle } from "@/lib/song-display"
+import {
+  deleteApprovedLyrics,
+  forgetApprovedLyrics,
+  hasPendingLyrics,
+} from "@/lib/song-lyrics"
+import {
+  linesToText,
+  lyricsKind,
+  textToLines,
+  type LyricLine,
+} from "@/lib/synced-lyrics"
 
 import { lyricsSurfaceStyle } from "./lyrics-surface"
 
@@ -96,7 +114,6 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
  */
 const CHORD_INK = "#f6cf7e"
 
-
 /**
  * Lyrics with chords, laid out like the Cancioneiro: each chord line
  * over its lyric line, spacing kept exactly so chords stay over their
@@ -118,27 +135,29 @@ function ChordSheet({ text, inline }: { text: string; inline: boolean }) {
             {stanza.split("\n").map((line, j) => {
               const section = splitSectionLabel(line)
               return (
-              <div key={j} className="min-h-[1lh] whitespace-pre">
-                {section ? (
-                  <>
-                    {section.indent}
-                    <SectionLabel>{section.label}</SectionLabel>{" "}
-                  </>
-                ) : null}
-                {parseChordLine(section ? section.rest.trimStart() : line).map((part, k) =>
-                  part.chord ? (
-                    <span
-                      key={k}
-                      className="font-semibold"
-                      style={{ color: CHORD_INK }}
-                    >
-                      {part.text}
-                    </span>
-                  ) : (
-                    <React.Fragment key={k}>{part.text}</React.Fragment>
-                  )
-                )}
-              </div>
+                <div key={j} className="min-h-[1lh] whitespace-pre">
+                  {section ? (
+                    <>
+                      {section.indent}
+                      <SectionLabel>{section.label}</SectionLabel>{" "}
+                    </>
+                  ) : null}
+                  {parseChordLine(
+                    section ? section.rest.trimStart() : line
+                  ).map((part, k) =>
+                    part.chord ? (
+                      <span
+                        key={k}
+                        className="font-semibold"
+                        style={{ color: CHORD_INK }}
+                      >
+                        {part.text}
+                      </span>
+                    ) : (
+                      <React.Fragment key={k}>{part.text}</React.Fragment>
+                    )
+                  )}
+                </div>
               )
             })}
           </div>
@@ -157,9 +176,13 @@ const SURFACE_BUTTON =
  * the fullscreen player's controls: the cover's colour behind large bold
  * white type.
  *
- * Lyrics come from the cached /api/lyrics map (see lib/lyrics.ts), which
- * refreshes every 24 h; the header's refresh button forces it now. A
+ * An approved version (lib/song-lyrics.ts) comes first: synced ones show as
+ * karaoke. Otherwise lyrics come from the cached /api/lyrics map (see
+ * lib/lyrics.ts), which refreshes every 24 h; the header's refresh button forces it now. A
  * song with no entry shows an "indisponível" state.
+ *
+ * Signed in, the footer offers to add lyrics or suggest a synchronisation
+ * (lyrics-editor.tsx); admins edit and delete the approved version.
  */
 export function LyricsPanel({
   onClose,
@@ -172,8 +195,13 @@ export function LyricsPanel({
   const meta = useTrackMetadata(song?.id, Boolean(song), song?.modifiedTime)
   const title = song ? displayTitle(song, meta) : null
   const artist = song ? displayArtist(song, meta) : null
-  const lyrics = useLyrics(title ?? undefined)
-  const chordText = useChords(title ?? undefined)
+  const cancioneiro = useLyrics(title ?? undefined)
+  const approved = useSongLyrics(song?.id)
+  const approvedVersion = fingerprint(approved ?? null)
+  const synced = approved && lyricsKind(approved) === "synced" ? approved : null
+  const lyrics = approved ? linesToText(approved) : cancioneiro
+  // The Cancioneiro chords belong to its text, not to an approved version.
+  const chordText = useChords(approved ? undefined : (title ?? undefined))
   const [chordsOn, setChordsOn] = React.useState(readChordsPreference)
   const showChords = chordsOn && Boolean(chordText)
   const toggleChords = () => {
@@ -186,11 +214,124 @@ export function LyricsPanel({
     [lyrics]
   )
   const tint = useArtworkTint(meta?.thumbUrl ?? meta?.pictureUrl)
+  const { user, profile } = useAuth()
+  const isAdmin = Boolean(profile?.is_admin)
+  // Kept apart from the current song: the editor stays on its own song when
+  // playback moves on.
+  const [editing, setEditing] = React.useState<{
+    songId: string
+    title: string
+    initialLines: LyricLine[]
+    base: string
+    canSendTextOnly: boolean
+  } | null>(null)
+  const [signInOpen, setSignInOpen] = React.useState(false)
+  // The song the dialog was opened for: playback may move on while it is open.
+  const [confirmingDelete, setConfirmingDelete] = React.useState<string | null>(
+    null
+  )
+  const [deleteError, setDeleteError] = React.useState<string | null>(null)
+  const [pending, setPending] = React.useState<string | null>(null)
+
+  const songId = song?.id
+  const userId = user?.id
+  React.useEffect(() => {
+    if (!songId || !userId) return
+    let cancelled = false
+    void hasPendingLyrics(songId, userId).then((found) => {
+      if (!cancelled) setPending(found ? `${userId}:${songId}` : null)
+    })
+    return () => {
+      cancelled = true
+    }
+    // Asked again when the approved version changes: that is when a
+    // suggestion gets decided.
+  }, [songId, userId, approvedVersion])
+
+  const openEditor = () => {
+    if (!song || !title) return
+    setDeleteError(null)
+    setEditing({
+      songId: song.id,
+      title,
+      initialLines: approved ?? textToLines(cancioneiro ?? ""),
+      base: fingerprint(approved ?? null),
+      // Others only add text where there is none at all.
+      canSendTextOnly: isAdmin ? !synced : !approved && !cancioneiro,
+    })
+  }
+
+  // `approved` is undefined while loading or without the database: then
+  // nothing is offered.
+  let actions: React.ReactNode = null
+  if (song && approved !== undefined) {
+    const hasDraft = loadDraft(song.id) !== null
+    if (isAdmin && approved) {
+      actions = (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={openEditor}
+            className={cn("bg-white/10", SURFACE_BUTTON)}
+          >
+            {hasDraft ? "Continuar rascunho" : "Editar"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setConfirmingDelete(song.id)}
+            className="text-red-200 hover:bg-white/10 hover:text-red-100 focus-visible:ring-white/40"
+          >
+            Apagar
+          </Button>
+        </>
+      )
+    } else if (!synced && !user) {
+      actions = (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => setSignInOpen(true)}
+          className={cn("bg-white/10", SURFACE_BUTTON)}
+        >
+          Inicia sessão para sugerir
+        </Button>
+      )
+    } else if (!synced) {
+      actions = (
+        <>
+          {pending === `${userId}:${song.id}` ? (
+            <p className="text-xs text-white/70">
+              A tua sugestão está à espera de aprovação
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={openEditor}
+            className={cn("bg-white/10", SURFACE_BUTTON)}
+          >
+            {hasDraft
+              ? "Continuar rascunho"
+              : lyrics
+                ? "Sugerir sincronização"
+                : "Adicionar letra"}
+          </Button>
+        </>
+      )
+    }
+  }
   const [refreshing, setRefreshing] = React.useState(false)
   const [updatedAt, setUpdatedAt] = React.useState(() => lyricsLastUpdatedAt())
 
   const handleRefresh = React.useCallback(async () => {
     setRefreshing(true)
+    forgetApprovedLyrics()
     const next = await refreshLyrics()
     setUpdatedAt(next?.fetchedAt ?? null)
     setRefreshing(false)
@@ -227,12 +368,14 @@ export function LyricsPanel({
           </Button>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <h2 className="truncate text-sm font-semibold">{title ?? "Letra"}</h2>
-          {artist ? (
+          <h2 className="truncate text-sm font-semibold">
+            {(editing ? editing.title : title) ?? "Letra"}
+          </h2>
+          {artist && !editing ? (
             <p className="truncate text-xs text-white/70">{artist}</p>
           ) : null}
         </div>
-        {chordText ? (
+        {chordText && !editing ? (
           <button
             type="button"
             role="switch"
@@ -260,7 +403,7 @@ export function LyricsPanel({
             </span>
           </button>
         ) : null}
-        {title && lyrics ? (
+        {title && cancioneiro && !editing ? (
           <Button
             type="button"
             variant="ghost"
@@ -299,82 +442,143 @@ export function LyricsPanel({
         ) : null}
       </header>
 
-      <div
-        className={cn(
-          "flex-1 overflow-y-auto overscroll-contain",
-          inline ? "px-6 py-8 md:px-10" : "px-6 pt-4 pb-12"
-        )}
-      >
-        {showChords && chordText ? (
-          <ChordSheet text={chordText} inline={inline} />
-        ) : lyrics ? (
-          // Phones: one column, shrunk to its longest line and centred.
-          // From md up: as many ~24rem columns as fit, so a whole song
-          // shows at once; stanzas never split across columns.
-          <div className="mx-auto w-fit max-w-xl font-heading text-left text-[1.6rem] leading-tight font-bold tracking-tight md:w-full md:max-w-6xl md:columns-[24rem] md:gap-x-12 md:text-2xl">
-            {stanzas.map((stanza, i) => (
-              <p
-                key={i}
-                className="mb-[1em] break-inside-avoid whitespace-pre-line"
-              >
-                {stanza.split("\n").map((line, j) => {
-                  const section = splitSectionLabel(line)
-                  return (
-                    <React.Fragment key={j}>
-                      {j > 0 ? "\n" : null}
-                      {section ? (
-                        <>
-                          <SectionLabel>{section.label}</SectionLabel>
-                          {section.rest.trim() ? (
-                            <span className="text-[0.62em] font-semibold text-white/65">
-                              {" "}
-                              {section.rest.trim()}
-                            </span>
-                          ) : null}
-                        </>
-                      ) : (
-                        line
-                      )}
-                    </React.Fragment>
-                  )
-                })}
+      {editing ? (
+        // The editor is made for the app's own colours, not the cover's.
+        <div className="bg-background text-foreground flex min-h-0 flex-1 flex-col">
+          <LyricsEditor
+            key={editing.songId}
+            songId={editing.songId}
+            initialLines={editing.initialLines}
+            base={editing.base}
+            canSendTextOnly={editing.canSendTextOnly}
+            isAdmin={isAdmin}
+            onClose={() => setEditing(null)}
+            onSent={() => {
+              if (!isAdmin) setPending(`${userId}:${editing.songId}`)
+              setEditing(null)
+            }}
+          />
+        </div>
+      ) : (
+        <div
+          className={cn(
+            "min-h-0 flex-1 overscroll-contain",
+            // The karaoke view scrolls (and pads) itself.
+            !synced && [
+              "overflow-y-auto",
+              inline ? "px-6 py-8 md:px-10" : "px-6 pt-4 pb-12",
+            ]
+          )}
+        >
+          {synced ? (
+            <KaraokeView
+              // A new song starts at the top.
+              key={song?.id}
+              lines={synced}
+              active
+              variant={variant}
+            />
+          ) : showChords && chordText ? (
+            <ChordSheet text={chordText} inline={inline} />
+          ) : lyrics ? (
+            // Phones: one column, shrunk to its longest line and centred.
+            // From md up: as many ~24rem columns as fit, so a whole song
+            // shows at once; stanzas never split across columns.
+            <div className="mx-auto w-fit max-w-xl font-heading text-left text-[1.6rem] leading-tight font-bold tracking-tight md:w-full md:max-w-6xl md:columns-[24rem] md:gap-x-12 md:text-2xl">
+              {stanzas.map((stanza, i) => (
+                <p
+                  key={i}
+                  className="mb-[1em] break-inside-avoid whitespace-pre-line"
+                >
+                  {stanza.split("\n").map((line, j) => {
+                    const section = splitSectionLabel(line)
+                    return (
+                      <React.Fragment key={j}>
+                        {j > 0 ? "\n" : null}
+                        {section ? (
+                          <>
+                            <SectionLabel>{section.label}</SectionLabel>
+                            {section.rest.trim() ? (
+                              <span className="text-[0.62em] font-semibold text-white/65">
+                                {" "}
+                                {section.rest.trim()}
+                              </span>
+                            ) : null}
+                          </>
+                        ) : (
+                          line
+                        )}
+                      </React.Fragment>
+                    )
+                  })}
+                </p>
+              ))}
+            </div>
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center text-sm text-white/75">
+              <Music2 className="size-8 opacity-60" />
+              <p className="font-medium text-white">
+                Letra indisponível para esta música.
               </p>
-            ))}
-          </div>
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center text-sm text-white/75">
-            <Music2 className="size-8 opacity-60" />
-            <p className="font-medium text-white">
-              Letra indisponível para esta música.
+              <p className="text-xs">
+                {song
+                  ? "Se foi adicionada recentemente ao Cancioneiro, atualiza."
+                  : "Toca uma música para veres a letra."}
+              </p>
+              {song ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleRefresh}
+                  disabled={refreshing}
+                  title={
+                    updatedAt
+                      ? `Última atualização ${formatRelative(updatedAt)}`
+                      : undefined
+                  }
+                  className={cn("mt-2 gap-2", SURFACE_BUTTON)}
+                >
+                  <RefreshCw
+                    className={cn("size-4", refreshing && "animate-spin")}
+                  />
+                  {refreshing ? "A atualizar…" : "Atualizar letras"}
+                </Button>
+              ) : null}
+            </div>
+          )}
+        </div>
+      )}
+
+      {!editing && actions ? (
+        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-white/15 px-4 py-2">
+          {deleteError ? (
+            <p role="alert" className="text-xs text-red-200">
+              {deleteError}
             </p>
-            <p className="text-xs">
-              {song
-                ? "Se foi adicionada recentemente ao Cancioneiro, atualiza."
-                : "Toca uma música para veres a letra."}
-            </p>
-            {song ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleRefresh}
-                disabled={refreshing}
-                title={
-                  updatedAt
-                    ? `Última atualização ${formatRelative(updatedAt)}`
-                    : undefined
-                }
-                className={cn("mt-2 gap-2", SURFACE_BUTTON)}
-              >
-                <RefreshCw
-                  className={cn("size-4", refreshing && "animate-spin")}
-                />
-                {refreshing ? "A atualizar…" : "Atualizar letras"}
-              </Button>
-            ) : null}
-          </div>
-        )}
-      </div>
+          ) : null}
+          {actions}
+        </footer>
+      ) : null}
+
+      <SignInDialog open={signInOpen} onClose={() => setSignInOpen(false)} />
+      <ConfirmDialog
+        open={confirmingDelete !== null}
+        title="Apagar letra"
+        description="Apagar a letra desta música? Deixa de aparecer para toda a gente."
+        confirmLabel="Apagar"
+        destructive
+        onCancel={() => setConfirmingDelete(null)}
+        onConfirm={() => {
+          const id = confirmingDelete
+          setConfirmingDelete(null)
+          if (!id) return
+          setDeleteError(null)
+          void deleteApprovedLyrics(id).catch((e: Error) =>
+            setDeleteError(e.message)
+          )
+        }}
+      />
     </div>
   )
 }

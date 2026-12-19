@@ -111,6 +111,8 @@ export interface PlayerActions {
   next: () => void
   prev: () => void
   seek: (seconds: number) => void
+  /** The playback position right now: `position` is only as fresh as the last `timeupdate` (up to 250 ms old). */
+  getPosition: () => number
   setVolume: (volume: number) => void
   toggleMute: () => void
   toggleShuffle: () => void

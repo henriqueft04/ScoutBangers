@@ -21,6 +21,8 @@ interface CachedRpcOptions {
    *  each of which would cost a database call. */
   key: string
   maxAgeSeconds: number
+  /** Skips the cached copy and replaces it: for whoever just changed the data. */
+  fresh?: boolean
 }
 
 /**
@@ -36,6 +38,7 @@ export async function cachedRpc({
   args,
   key,
   maxAgeSeconds,
+  fresh = false,
 }: CachedRpcOptions): Promise<CachedRpcResult> {
   if (!env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_ANON_KEY) {
     return {
@@ -49,7 +52,7 @@ export async function cachedRpc({
   const cache = edgeCache()
   const cacheKey = new Request(`${url.origin}${url.pathname}?${key}`)
 
-  const hit = await cache?.match(cacheKey)
+  const hit = fresh ? undefined : await cache?.match(cacheKey)
   if (hit) return { ok: true, body: await hit.text(), state: "HIT" }
 
   let upstream: Response

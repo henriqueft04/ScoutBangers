@@ -96,7 +96,9 @@ export function AppShell({ children }: AppShellProps) {
             <LyricsPanel
               onClose={closeDesktopPanel}
               variant="inline"
-              className="flex-1 pb-24"
+              // As tall as the screen above the player bar, so the lyrics
+              // scroll in their own box instead of growing the page.
+              className="sticky top-0 h-[calc(100svh-6rem)]"
             />
           ) : (
             <>

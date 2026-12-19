@@ -19,6 +19,7 @@ import { SongArtwork } from "@/components/library/song-artwork"
 import { patchTone } from "@/lib/patch-tone"
 import { useArtworkTint } from "@/hooks/useArtworkTint"
 import { useChords, useLyrics } from "@/hooks/useLyrics"
+import { useSongLyrics } from "@/hooks/useSongLyrics"
 import { writeChordsPreference } from "@/lib/lyrics"
 import { useShareLink } from "@/hooks/useShareLink"
 import { useTrackMetadata } from "@/hooks/useTrackMetadata"
@@ -28,6 +29,7 @@ import { usePlayer } from "@/hooks/usePlayer"
 import { artistHref } from "@/lib/artists"
 import { canShareImage, shareImage } from "@/lib/share"
 import { displayArtist, displayTitle } from "@/lib/song-display"
+import { linesToText } from "@/lib/synced-lyrics"
 
 import { BottomSheet } from "./bottom-sheet"
 import { DeviceButton } from "./device-button"
@@ -96,8 +98,14 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
     : song && !meta?.pictureUrl
       ? patchTone(displayTitle(song, meta))
       : null
-  const lyrics = useLyrics(song ? displayTitle(song, meta) : undefined)
-  const chords = useChords(song ? displayTitle(song, meta) : undefined)
+  const cancioneiro = useLyrics(song ? displayTitle(song, meta) : undefined)
+  // A version approved here (lib/song-lyrics.ts) comes before the Cancioneiro's.
+  // Only while the sheet is open: the lyrics card is all that needs it.
+  const approved = useSongLyrics(open ? song?.id : undefined)
+  const lyrics = approved ? linesToText(approved) : cancioneiro
+  const chords = useChords(
+    song && !approved ? displayTitle(song, meta) : undefined
+  )
   // The sheet scrolls (player on top, lyrics card below). Pull-to-close
   // and wheel-to-close only act from the top, so they never fight a scroll.
   const scrollerRef = React.useRef<HTMLDivElement>(null)

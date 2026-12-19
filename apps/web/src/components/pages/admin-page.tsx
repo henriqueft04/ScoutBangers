@@ -12,6 +12,7 @@ import { toast } from "@/lib/toast"
 import { useAuth } from "@/hooks/useAuth"
 import { supabase } from "@/lib/supabase"
 import { AdminBanners } from "./admin-banners"
+import { AdminLyrics } from "./admin-lyrics"
 import { AdminSongsEditor } from "./admin-songs-editor"
 import { PageTitle } from "@/components/common/page-title"
 
@@ -37,6 +38,7 @@ const ADMIN_TABS = [
   { value: "rejected", label: "Rejeitados" },
   { value: "songs", label: "Músicas" },
   { value: "banners", label: "Banners" },
+  { value: "lyrics", label: "Letras" },
 ] as const
 
 function SubmissionRow({ 
@@ -218,7 +220,7 @@ export function AdminPage() {
   const { profile, user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
 
-  const [tab, setTab] = React.useState<"pending" | "rejected" | "songs" | "banners">("pending")
+  const [tab, setTab] = React.useState<"pending" | "rejected" | "songs" | "banners" | "lyrics">("pending")
   const [submissions, setSubmissions] = React.useState<Submission[]>([])
   const [loading, setLoading] = React.useState(true)
   const [actionLoading, setActionLoading] = React.useState<string | null>(null)
@@ -232,7 +234,7 @@ export function AdminPage() {
       return
     }
 
-    if (profile?.is_admin && tab !== "songs" && tab !== "banners") {
+    if (profile?.is_admin && tab !== "songs" && tab !== "banners" && tab !== "lyrics") {
       fetchSubmissions()
     }
   }, [profile, navigate, tab])
@@ -459,6 +461,8 @@ export function AdminPage() {
           <AdminSongsEditor />
         ) : tab === "banners" ? (
           <AdminBanners />
+        ) : tab === "lyrics" ? (
+          <AdminLyrics />
         ) : loading ? (
           <div className="flex py-12 items-center justify-center text-muted-foreground">
             A carregar submissões...
