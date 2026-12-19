@@ -46,7 +46,7 @@ function JokeMultipleChoice({ options }: { options: JokeOption[] }) {
           ) : null}
           {/* min-w-0 lets the text shrink inside the flex row; anywhere-wrapping
               breaks a long unbroken word (a hashtag) instead of overflowing. */}
-          <p className="min-w-0 text-sm font-medium text-red-800 wrap-anywhere">
+          <p className="min-w-0 text-sm font-medium text-primary wrap-anywhere">
             {options[selected].reply}
           </p>
         </div>
@@ -187,6 +187,14 @@ function openLyricsPanel(): void {
   clickTourButton('[data-tour-id="player-lyrics"]')
 }
 
+/** Switch the lyrics chords on (left as they are if already on). */
+function turnOnChords(): void {
+  const el = document.querySelector('[data-tour-id="lyrics-chords"]')
+  if (el instanceof HTMLButtonElement && el.getAttribute("aria-checked") !== "true") {
+    el.click()
+  }
+}
+
 function openQueuePanel(): void {
   clickTourButton('[data-tour-id="player-queue"]')
 }
@@ -323,7 +331,7 @@ const PLAYLIST_STEPS: TourStep[] = [
     id: "playlists-new",
     target: '[data-tour-id="playlists-new"]',
     title: "Criar uma playlist",
-    body: "Cria uma nova playlist aqui. Também podes tocar no coração de uma música para a guardares numa playlist. Se ainda não tens nenhuma, criámos-te uma vazia para veres como funciona. Carrega em Seguinte para a abrires.",
+    body: "Cria uma nova playlist aqui. Para pôr uma música numa playlist, toca no coração e depois em \"Outra playlist\". Se ainda não tens nenhuma, criámos-te uma vazia para veres como funciona. Carrega em Seguinte para a abrires.",
     side: "bottom",
     onEnter: () => void ensureTourPlaylist(),
     nextRoute: () => {
@@ -373,15 +381,15 @@ export const MAIN_TOUR: TourStep[] = [
     target: '[data-tour-id="nav-home"]',
     route: "/",
     title: "Início",
-    body: "O Top 10 e o que os teus amigos andam a ouvir.",
+    body: "O Top 10 e o que os outros utilizadores andam a ouvir.",
     side: "auto",
   },
   {
     id: "home-friends",
     target: '[data-tour-id="home-friends"]',
     route: "/",
-    title: "Amigos",
-    body: "Toca no nome ou no avatar de um amigo para abrires o perfil dele. Carrega em Seguinte para experimentares.",
+    title: "Utilizadores",
+    body: "Toca no nome ou no avatar de alguém para abrires o perfil. Carrega em Seguinte para experimentares.",
     side: "auto",
     nextRoute: () => {
       const link = document.querySelector(
@@ -472,7 +480,7 @@ export const MAIN_TOUR: TourStep[] = [
     id: "fullscreen-favorite",
     target: '[data-tour-id="player-favorite"]',
     title: "Favoritos",
-    body: "Toca no coração para a marcares como favorita; abre também a lista para a guardares noutras playlists.",
+    body: "Toca no coração para a guardares nos Favoritos. Para a pores noutra playlist, toca em \"Outra playlist\" no aviso que aparece.",
     side: "top",
   },
   {
@@ -743,6 +751,83 @@ export const CONNECT_TOUR: TourStep[] = [
   },
 ]
 
+/** Shown once: chords in the lyrics, plus the polish that came with them. */
+export const CHORDS_TOUR: TourStep[] = [
+  {
+    id: "chords-welcome",
+    target: null,
+    title: "O Natal chegou cedo! 🎄🎶",
+    body: "Ho ho ho, este ano para o Natal a prenda é uma remodelação do visual do ScoutBangers. Novo visual, let's go! 🫴",
+  },
+  {
+    id: "chords-lyrics",
+    target: null,
+    title: "Acordes nas letras!! 🎸",
+    body: "Abre a letra de uma música e liga o botão Acordes: aparecem os acordes por cima da letra, tal e qual como no cancioneiro. Carrega em Seguinte que eu mostro-te.",
+    nextRoute: "/music",
+  },
+  {
+    id: "chords-play",
+    target: '[data-tour-id="song-list-demo"]',
+    route: "/music",
+    title: "Primeiro, uma música",
+    body: "Carrega em Seguinte e eu ponho uma a tocar (se já estiver alguma, fica como está).",
+    side: "top",
+    onAdvance: playFirstSongIfIdle,
+  },
+  {
+    id: "chords-player-bar",
+    target: '[data-tour-id="player-bar"]',
+    title: "Barra do leitor",
+    body: "Carrega em Seguinte para abrires o leitor completo.",
+    side: "top",
+    onAdvance: openFullscreenPlayer,
+  },
+  {
+    id: "chords-lyrics-button",
+    target: '[data-tour-id="player-lyrics"]',
+    title: "A letra",
+    body: "Carrega em Seguinte para abrires a letra.",
+    side: "top",
+    onAdvance: openLyricsPanel,
+  },
+  {
+    id: "chords-switch",
+    target: '[data-tour-id="lyrics-chords"]',
+    title: "O botão dos Acordes",
+    body: "É aqui que ligas e desligas os acordes, e a app lembra-se da tua escolha. Carrega em Seguinte e eu ligo-os.",
+    side: "bottom",
+    onAdvance: turnOnChords,
+  },
+  {
+    id: "chords-shown",
+    target: null,
+    title: "Toca a cantar! 🎶",
+    body: "Os acordes aparecem por cima de cada verso. Carrega em Seguinte para fechar a letra.",
+    onAdvance: closeLyricsPanel,
+  },
+  {
+    id: "chords-close",
+    target: '[data-tour-id="fullscreen-close"]',
+    title: "Fecha o leitor",
+    body: "Toca na seta para fechares o leitor e veres o resto das novidades.",
+    side: "bottom",
+    advanceOn: "click",
+  },
+  {
+    id: "chords-more",
+    target: null,
+    title: "E mais umas quantas coisas",
+    body: "Letra nova nos títulos (chique, não?), estatísticas por Semana, Mês ou Sempre, e na página Submeter já vês o estado das músicas que submeteste (e o porquê, se forem recusadas).",
+  },
+  {
+    id: "chords-outro",
+    target: null,
+    title: "Bom Natal e boas cantorias! 🤟",
+    body: "Como sempre, se alguma coisa estiver partida avisem-me yha. Espero que gostem do novo look!",
+  },
+]
+
 export const TOURS: Record<string, TourStep[]> = {
   main: MAIN_TOUR,
   update: UPDATE_TOUR,
@@ -750,6 +835,7 @@ export const TOURS: Record<string, TourStep[]> = {
   playlists: PLAYLISTS_TOUR,
   artists: ARTISTS_TOUR,
   connect: CONNECT_TOUR,
+  chords: CHORDS_TOUR,
 }
 
 /** A profile flag recording that an update tour has been seen. */
@@ -767,4 +853,5 @@ export const UPDATE_TOURS: readonly { id: string; seenColumn: UpdateTourColumn }
   { id: "playlists", seenColumn: "playlists_tour_seen" },
   { id: "artists", seenColumn: "artists_tour_seen" },
   { id: "connect", seenColumn: "connect_tour_seen" },
+  { id: "chords", seenColumn: "chords_tour_seen" },
 ]

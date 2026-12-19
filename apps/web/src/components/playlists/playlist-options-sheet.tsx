@@ -1,5 +1,4 @@
 import * as React from "react"
-import { createPortal } from "react-dom"
 import {
   ArrowDownCircle,
   Check,
@@ -14,14 +13,18 @@ import {
   Pencil,
   Share2,
   Trash2,
+  X,
   UserPlus,
 } from "lucide-react"
 
+import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { PlaylistCover } from "@/components/playlists/playlist-cover"
 import { formatBytes } from "@/lib/format"
 import type { Song } from "@/lib/types"
+import { ModalSheet } from "@/components/common/modal-sheet"
+import { playlistDisplayName } from "@/lib/playlist-saves"
 
 function MenuItem({
   icon,
@@ -100,21 +103,20 @@ interface PlaylistOptionsSheetProps {
 export function PlaylistOptionsSheet(props: PlaylistOptionsSheetProps) {
   const { open, onClose } = props
 
-  React.useEffect(() => {
-    if (!open) return
-    const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
-    }
-    document.addEventListener("keydown", close)
-    return () => document.removeEventListener("keydown", close)
-  }, [open, onClose])
-
-  if (!open) return null
-
-  return createPortal(<PlaylistOptionsPanel {...props} />, document.body)
+  return (
+    <ModalSheet
+      open={open}
+      onClose={onClose}
+      ariaLabel="Opções da playlist"
+      className="flex max-h-[90vh] flex-col overflow-y-auto rounded-t-3xl px-2 pt-6 md:rounded-3xl md:pt-3"
+      style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
+    >
+      <PlaylistOptionsPanel {...props} />
+    </ModalSheet>
+  )
 }
 
-/** The sheet itself (overlay + panel), split out from the portal. */
+/** The sheet's contents; ModalSheet supplies overlay, panel and motion. */
 export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
   const { onClose, playlist, songs } = props
 
@@ -127,24 +129,11 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
   const { canEdit, isFavorites } = props
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Opções da playlist"
-      className="bg-background/80 fixed inset-0 z-50 flex items-end justify-center p-0 backdrop-blur-sm md:items-center md:p-4"
-      onClick={onClose}
-    >
       <div
         data-tour-id="playlist-options-panel"
         role="menu"
-        className="bg-card text-card-foreground border-border animate-in slide-in-from-bottom md:fade-in flex max-h-[90vh] w-full max-w-md flex-col overflow-y-auto rounded-t-3xl border px-2 pt-3 shadow-xl duration-200 ease-out md:rounded-3xl"
-        onClick={(event) => event.stopPropagation()}
-        style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
+        className="flex flex-col"
       >
-        <div
-          aria-hidden
-          className="bg-muted-foreground/40 mx-auto mb-4 h-1 w-10 shrink-0 rounded-full"
-        />
         <div className="border-border mb-1 flex items-center gap-4 border-b px-3 pb-4">
           <PlaylistCover
             songs={songs}
@@ -153,9 +142,9 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
             compact
             className="w-28 shrink-0 rounded-md"
           />
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
             <h2 className="text-foreground text-xl leading-tight font-semibold tracking-tight break-words">
-              {playlist.name}
+              {playlistDisplayName(playlist.name)}
             </h2>
             <p className="text-muted-foreground text-sm">
               {[
@@ -165,10 +154,22 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
                   : null,
                 playlist.is_public ? "Playlist pública" : "Playlist privada",
               ]
-                .filter(Boolean)
+                .filter((part): part is string => Boolean(part))
+                // Wrap only between parts, never inside "Guardada por 5".
+                .map((part) => part.replaceAll(" ", "\u00a0"))
                 .join(" • ")}
             </p>
           </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Fechar"
+            onClick={onClose}
+            className="-mt-2 self-start"
+          >
+            <X />
+          </Button>
         </div>
 
         {playlist.is_public ? (
@@ -190,7 +191,7 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
             icon={<CirclePlus className="size-6" />}
             onClick={run(props.onAddSongs)}
           >
-            Adicionar a esta playlist
+            Adicionar músicas
           </MenuItem>
         ) : null}
         {canEdit && !isFavorites ? (
@@ -198,7 +199,7 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
             icon={<Pencil className="size-6" />}
             onClick={run(props.onRename)}
           >
-            Editar nome
+            Mudar o nome
           </MenuItem>
         ) : null}
         {canEdit ? (
@@ -207,7 +208,7 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
             disabled={props.coverBusy}
             onClick={run(props.onChangeCover)}
           >
-            Editar capa
+            Mudar a capa
           </MenuItem>
         ) : null}
         {canEdit && playlist.cover_url ? (
@@ -286,6 +287,5 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
           </MenuItem>
         ) : null}
       </div>
-    </div>
   )
 }

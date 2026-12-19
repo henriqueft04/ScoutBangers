@@ -1,4 +1,3 @@
-import { ChevronUp } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
@@ -52,7 +51,7 @@ export function NowPlaying({ className, onExpand }: NowPlayingProps) {
             className="size-full object-cover"
           />
         ) : (
-          <SongArtwork className="size-full" />
+          <SongArtwork className="size-full" label={title ?? undefined} />
         )}
       </Button>
 
@@ -87,25 +86,14 @@ export function NowPlaying({ className, onExpand }: NowPlayingProps) {
         )}
       </div>
 
-      {/* Below ~400px the controls claim the row; the favorite button is in
-          the fullscreen player too. */}
       {song ? (
-        <div className="hidden shrink-0 min-[400px]:block">
-          <FavoriteButton songId={song.id} size="sm" stopPropagation />
-        </div>
+        <FavoriteButton
+          songId={song.id}
+          size="sm"
+          stopPropagation
+          className="shrink-0"
+        />
       ) : null}
-
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Abrir leitor em ecrã inteiro"
-        onClick={onExpand}
-        disabled={!song}
-        className="touch-manipulation md:hidden"
-      >
-        <ChevronUp />
-      </Button>
     </div>
   )
 }

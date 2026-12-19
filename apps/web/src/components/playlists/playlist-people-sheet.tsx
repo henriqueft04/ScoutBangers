@@ -38,7 +38,7 @@ export function PlaylistPeopleSheet({
   onInvite,
   onClose,
 }: PlaylistPeopleSheetProps) {
-  if (!open) return null
+  // No early return: BottomSheet stays mounted to animate out.
 
   return (
     <BottomSheet open={open} title="Pessoas" onClose={onClose}>

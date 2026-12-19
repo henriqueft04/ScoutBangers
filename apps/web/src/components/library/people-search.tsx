@@ -138,8 +138,8 @@ export function PeopleSearch({ className }: PeopleSearchProps) {
         autoCorrect="off"
         autoCapitalize="none"
         spellCheck={false}
-        aria-label="Pesquisar amigos"
-        placeholder="Pesquisa amigos por nome…"
+        aria-label="Pesquisar utilizadores"
+        placeholder="Pesquisa utilizadores por nome…"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onFocus={() => setFocused(true)}
@@ -162,7 +162,7 @@ export function PeopleSearch({ className }: PeopleSearchProps) {
       {showDropdown ? (
         <div
           role="listbox"
-          aria-label="Resultados de amigos"
+          aria-label="Resultados de utilizadores"
           className="bg-card text-card-foreground border-border absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-md border shadow-lg"
         >
           {loading ? (

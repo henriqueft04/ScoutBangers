@@ -19,6 +19,7 @@ import type {
   PlayerContextValue,
   QueueInput,
   RepeatMode,
+  Song,
   SortMode,
 } from "@/lib/types"
 
@@ -128,6 +129,65 @@ function playWithRetry(
       }, delay)
     })
   })
+}
+
+/**
+ * playWithRetry for decks the user may have moved on from: each retry
+ * first checks `stillWanted`, so a deck that's no longer the one playing
+ * isn't restarted behind the user's back. Resolves false when it gave up
+ * because the deck isn't wanted any more; rejects when every attempt
+ * failed and it still was.
+ */
+function playGuarded(
+  audio: HTMLAudioElement,
+  stillWanted: () => boolean,
+  delays: readonly number[] = IOS_PLAY_RETRY_DELAYS_MS
+): Promise<boolean> {
+  return Promise.resolve(audio.play()).then(
+    () => true,
+    (err: unknown) => {
+      if (!stillWanted()) return false
+      if (delays.length === 0) throw err
+      const [delay, ...rest] = delays
+      return new Promise<boolean>((resolve, reject) => {
+        setTimeout(() => {
+          if (!stillWanted()) return resolve(false)
+          playGuarded(audio, stillWanted, rest).then(resolve, reject)
+        }, delay)
+      })
+    }
+  )
+}
+
+/**
+ * How many 1 s ticks the audio engine may stay suspended while a deck
+ * claims to play before we stop and tell the user. The element's clock
+ * keeps running with the graph suspended, so without this the progress
+ * bar moves through a silent song.
+ */
+const STALLED_TICKS_LIMIT = 4
+
+/**
+ * Duration for deciding when to start the end-of-song crossfade.
+ * canonicalDuration takes the larger of the tag and browser durations,
+ * which is right for the progress bar, but when the browser
+ * overestimates a VBR file the lead window never arrives: the song hits
+ * `ended`, and on a locked Android phone the silent gap that follows is
+ * when Chrome suspends audio. When the two agree within 15%, the tag
+ * duration is the accurate one; otherwise fall back.
+ */
+function leadDuration(audio: HTMLAudioElement, songId: string | null): number {
+  const meta = songId ? (peekTrackMetadata(songId)?.duration ?? 0) : 0
+  const browser = Number.isFinite(audio.duration) ? audio.duration : 0
+  if (
+    meta > 0 &&
+    browser > 0 &&
+    Math.abs(browser - meta) <= meta * 0.15 &&
+    meta > audio.currentTime
+  ) {
+    return meta
+  }
+  return canonicalDuration(audio, songId)
 }
 
 /**
@@ -255,6 +315,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   /** Set true once we've kicked off the auto-advance crossfade for the
    *  current song; reset on every track change. */
   const crossfadeArmedRef = React.useRef(false)
+  /** Bumped by every deck start and every user pause: a pending play
+   *  retry only goes ahead if nothing has happened since it began. */
+  const playTokenRef = React.useRef(0)
+  /** Consecutive ticks the audio engine was suspended mid-play. */
+  const stalledTicksRef = React.useRef(0)
   /** Song id that is currently preloaded onto the idle deck (if any). */
   const prefetchedIdRef = React.useRef<string | null>(null)
   /** True while we're swapping the audio.src — causes a transient pause
@@ -413,8 +478,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     // Use the reducer's (sorted) list: `songs` from useSongs is in raw
     // order, so an index into it points at a different song once the
     // sort has been applied.
+    // Restore from the cached list as soon as there is one, instead of
+    // waiting for the network: otherwise every cold start shows "Nada a
+    // tocar" for a few seconds. The reducer keeps the current song by id
+    // when the fresh list lands, so the index stays right.
     const sortedSongs = state.songs
-    if (loading || state.loading || sortedSongs.length === 0) return
+    if (sortedSongs.length === 0) return
     playbackRestoredRef.current = true
 
     // A shared link (?song=<id>) is about to start its own song. Restoring
@@ -434,7 +503,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     audio.load()
     activeDeckRef.current = 0
     dispatch({ type: "SET_INDEX", index })
-  }, [state.songs, state.loading, loading, seekWhenReady])
+  }, [state.songs, seekWhenReady])
 
   // Eager prefetch was hammering the proxy on cold load and competing
   // with the active stream's range requests on the same origin pool —
@@ -550,6 +619,34 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   )
 
   // ---- Core playback ---------------------------------------------------
+
+  /**
+   * Start a deck for `song` on Android/desktop. Wakes the audio engine
+   * first (Chrome suspends it after silence on a locked phone; a deck
+   * played into a suspended graph is silent while its clock runs), then
+   * plays with retries, and if every attempt fails says so instead of
+   * leaving the player silently stuck.
+   */
+  const startDeck = React.useCallback(
+    (audio: HTMLAudioElement, song: Song, onSettled?: () => void) => {
+      void audioEngine.resume()
+      const token = ++playTokenRef.current
+      const stillWanted = () =>
+        playTokenRef.current === token &&
+        getDeck(activeDeckRef.current) === audio
+      void playGuarded(audio, stillWanted)
+        .catch((err: unknown) => {
+          debugWarn("[player] play rejected after retries", err)
+          if (!stillWanted()) return
+          dispatch({
+            type: "PLAYBACK_ERROR",
+            message: `Não foi possível continuar com "${song.title}". Toca em play para continuar.`,
+          })
+        })
+        .finally(() => onSettled?.())
+    },
+    [getDeck]
+  )
 
   const playIndex = React.useCallback(
     (
@@ -688,12 +785,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           // even when the AudioContext stays alive — a brief ramp
           // looks like continuous playback to the OS audio session.
           audioEngine.setVolume(idle, 0)
-          idle
-            .play()
-            .then(() => debugLog("[player] idle.play resolved"))
-            .catch((err) =>
-              debugWarn("[player] idle.play rejected", err)
-            )
           const target = userTargetVolume()
           audioEngine.fadeVolume(idle, target, 200)
           audioEngine.fadeVolume(active, 0, 200)
@@ -702,6 +793,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           }, 260)
           prefetchedIdRef.current = null
           dispatch({ type: "SET_INDEX", index, fromQueue: Boolean(opts.fromQueue) })
+          startDeck(idle, song)
           dispatch({ type: "TIME", position: 0 })
           // The idle deck loaded its metadata while it was inactive,
           // so handleDuration was skipped. Re-dispatch now that it's
@@ -734,11 +826,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           active.currentTime = 0
         }
         audioEngine.setVolume(active, userTargetVolume())
-        const playPromise = active.play().catch(() => {})
-        void Promise.resolve(playPromise).finally(() => {
+        dispatch({ type: "SET_INDEX", index, fromQueue: Boolean(opts.fromQueue) })
+        startDeck(active, song, () => {
           switchingSrcRef.current = false
         })
-        dispatch({ type: "SET_INDEX", index, fromQueue: Boolean(opts.fromQueue) })
         dispatch({ type: "TIME", position: 0 })
         dispatch({ type: "PLAYBACK_ERROR", message: null })
         return
@@ -762,7 +853,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       // logic simple.
       const target = userTargetVolume()
       audioEngine.setVolume(idle, target)
-      void idle.play().catch(() => {})
+      startDeck(idle, song)
 
       const isHidden =
         typeof document !== "undefined" && document.hidden
@@ -796,7 +887,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       })
       dispatch({ type: "PLAYBACK_ERROR", message: null })
     },
-    [getDeck, userTargetVolume, cancelFades, setFade, consumeQueueSong]
+    [getDeck, userTargetVolume, cancelFades, setFade, consumeQueueSong, startDeck]
   )
 
   const handleEnded = React.useCallback(() => {
@@ -939,7 +1030,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           !IS_IOS &&
           !crossfadeArmedRef.current &&
           stateRef.current.repeat !== "one" &&
-          duration - audio.currentTime <= CROSSFADE_LEAD_SECONDS
+          leadDuration(audio, activeSongId) - audio.currentTime <=
+            CROSSFADE_LEAD_SECONDS
         ) {
           const advance = computeAdvance(1, true)
           if (advance) {
@@ -1185,6 +1277,34 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         return
       }
 
+      // Watchdog: the deck says it's playing but the audio engine is
+      // suspended (Chrome on a locked Android phone, after a silent
+      // gap), so nothing comes out. Try to wake it; if it won't wake,
+      // stop and say so rather than run the clock through silence.
+      const engineState = audioEngine.state
+      if (actuallyPlaying && engineState !== null && engineState !== "running") {
+        stalledTicksRef.current += 1
+        void audioEngine.resume()
+        if (stalledTicksRef.current >= STALLED_TICKS_LIMIT) {
+          stalledTicksRef.current = 0
+          debugWarn("[player] audio engine stayed suspended", engineState)
+          active.pause()
+          getDeck(otherDeck(activeDeckRef.current))?.pause()
+          dispatch({
+            type: "PLAYBACK_ERROR",
+            message: "O som parou. Toca em play para continuar.",
+          })
+          return
+        }
+      } else {
+        stalledTicksRef.current = 0
+      }
+
+      const leadEndsSoon =
+        actuallyPlaying &&
+        leadDuration(active, activeSongId) - active.currentTime <=
+          CROSSFADE_LEAD_SECONDS
+
       // Non-iOS crossfade trigger that survives backgrounded throttling.
       // Fires when within CROSSFADE_LEAD_SECONDS of the reported end
       // OR when the audio has actually ended (catches VBR files where
@@ -1193,7 +1313,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       if (
         !crossfadeArmedRef.current &&
         stateRef.current.repeat !== "one" &&
-        ((actuallyPlaying && endsSoon) || active.ended)
+        (leadEndsSoon || active.ended)
       ) {
         const advance = computeAdvance(1, true)
         if (advance) {
@@ -1329,6 +1449,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       void active.play().catch(() => {})
     } else {
       cancelFades()
+      playTokenRef.current += 1
       active.pause()
       // If a crossfade was in progress the idle deck is also playing — pause it too.
       idle?.pause()

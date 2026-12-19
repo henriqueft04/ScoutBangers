@@ -2,21 +2,15 @@ import * as React from "react"
 import {
   ArrowLeft,
   Camera,
-  Check,
-  CloudDownload,
   Globe,
   Loader2,
   Lock,
   MoreVertical,
-  Pencil,
   Plus,
-  Share2,
-  UserPlus,
 } from "lucide-react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
-import { cn } from "@workspace/ui/lib/utils"
 
 import { CellularDownloadDialog } from "@/components/library/cellular-download-dialog"
 import { EmptyState } from "@/components/library/empty-state"
@@ -47,7 +41,8 @@ import {
   deletePlaylistCover,
   uploadPlaylistCoverBlob,
 } from "@/lib/avatar-upload"
-import { formatBytes } from "@/lib/format"
+import { friendlyError } from "@/lib/api-error"
+import { toast } from "@/lib/toast"
 import { shareUrl } from "@/lib/share"
 import {
   getCached,
@@ -60,7 +55,7 @@ import {
   removeCollaborator,
   type Collaborator,
 } from "@/lib/playlist-collaborators"
-import { FAVORITES_PLAYLIST_NAME } from "@/lib/playlist-saves"
+import { FAVORITES_PLAYLIST_NAME, playlistDisplayName } from "@/lib/playlist-saves"
 import { supabase } from "@/lib/supabase"
 
 interface PlaylistDetail {
@@ -104,7 +99,7 @@ function ChipButton({
     <button
       type="button"
       onClick={onClick}
-      className="bg-secondary text-secondary-foreground hover:bg-secondary/80 inline-flex min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition-colors"
+      className="bg-secondary text-secondary-foreground hover:bg-secondary/80 inline-flex w-full items-center justify-center gap-2 rounded-full px-3 py-2.5 text-sm font-semibold transition-colors sm:w-auto sm:self-start sm:px-5 [&_svg]:shrink-0"
     >
       {icon}
       {children}
@@ -174,7 +169,11 @@ export function PlaylistDetailPage() {
           getStaleCached<CachedPlaylistMeta>(key)
         )
         setError(
-          hasFallback ? null : (rowErr?.message ?? "Playlist não encontrada")
+          hasFallback
+            ? null
+            : rowErr
+              ? friendlyError(rowErr, "Não foi possível abrir esta playlist.")
+              : "Esta playlist não existe ou é privada."
         )
         return
       }
@@ -270,7 +269,7 @@ export function PlaylistDetailPage() {
       .eq("id", playlist.id)
     if (error) {
       setPlaylist(original)
-      setError(error.message)
+      toast(friendlyError(error, "Não foi possível mudar a visibilidade."), undefined, { tone: "error" })
       return
     }
     setCached(
@@ -353,7 +352,7 @@ export function PlaylistDetailPage() {
           position: Math.floor(Date.now() / 1000),
         })
       if (insertError) {
-        setError(insertError.message)
+        toast(friendlyError(insertError, "Não foi possível adicionar a música."), undefined, { tone: "error" })
         return
       }
     }
@@ -420,7 +419,7 @@ export function PlaylistDetailPage() {
       .update({ name })
       .eq("id", playlist.id)
     if (renameError) {
-      setError(renameError.message)
+      toast(friendlyError(renameError, "Não foi possível mudar o nome."), undefined, { tone: "error" })
       return
     }
     setSongIds({ ...playlist, name })
@@ -445,7 +444,7 @@ export function PlaylistDetailPage() {
       .delete()
       .eq("id", playlist.id)
     if (deleteError) {
-      setError(deleteError.message)
+      toast(friendlyError(deleteError, "Não foi possível eliminar a playlist."), undefined, { tone: "error" })
       return
     }
     removeCached(playlistDetailCacheKey(playlist.id))
@@ -472,7 +471,7 @@ export function PlaylistDetailPage() {
     // actually confirmed — e.g. offline, this used to silently update the
     // UI as if it worked while the song stayed in the playlist server-side.
     if (deleteError) {
-      setError(deleteError.message)
+      toast(friendlyError(deleteError, "Não foi possível remover a música."), undefined, { tone: "error" })
       return
     }
     const next = {
@@ -513,7 +512,7 @@ export function PlaylistDetailPage() {
             <>
               <button
                 type="button"
-                aria-label="Editar capa da playlist"
+                aria-label="Mudar a capa da playlist"
                 disabled={coverBusy}
                 onClick={() => coverInputRef.current?.click()}
                 className="bg-background/80 text-foreground hover:bg-background absolute right-3 bottom-3 inline-flex size-10 items-center justify-center rounded-full shadow-md backdrop-blur-sm transition-colors disabled:opacity-60"
@@ -569,9 +568,9 @@ export function PlaylistDetailPage() {
               </Button>
             </form>
           ) : (
-            <h2 className="text-foreground text-2xl font-bold tracking-tight break-words md:text-3xl">
-              {playlist?.name ?? "Playlist"}
-            </h2>
+            <h1 className="text-foreground text-2xl font-bold tracking-tight break-words md:text-3xl">
+              {playlist ? playlistDisplayName(playlist.name) : "Playlist"}
+            </h1>
           )}
           {playlist && owner?.id === playlist.owner_id ? (
             acceptedCollaborators.length > 0 ? (
@@ -649,64 +648,8 @@ export function PlaylistDetailPage() {
                 ownerId={playlist.owner_id}
                 isPublic={playlist.is_public}
               />
-              {playlistSongs.length > 0 ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={
-                    fullyOffline
-                      ? "Playlist disponível offline"
-                      : `Transferir playlist (${formatBytes(offlineTargetBytes)})`
-                  }
-                  onClick={requestOfflineDownload}
-                  disabled={Boolean(offlineDownloading) || fullyOffline}
-                  className={cn(
-                    "text-muted-foreground hover:text-foreground",
-                    fullyOffline && "text-primary"
-                  )}
-                >
-                  {offlineDownloading ? (
-                    <Loader2 className="size-5 animate-spin" />
-                  ) : fullyOffline ? (
-                    <Check className="size-5" />
-                  ) : (
-                    <CloudDownload className="size-5" />
-                  )}
-                </Button>
-              ) : null}
-              {playlist.is_public ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={
-                    linkCopied ? "Link copiado" : "Partilhar playlist"
-                  }
-                  onClick={handleCopyLink}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  {linkCopied ? (
-                    <Check className="size-5" />
-                  ) : (
-                    <Share2 className="size-5" />
-                  )}
-                </Button>
-              ) : null}
-              {canEdit && !isFavoritesList ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={
-                    playlist.is_owner ? "Convidar colaborador" : "Colaboradores"
-                  }
-                  onClick={() => setCollabOpen(true)}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  <UserPlus className="size-5" />
-                </Button>
-              ) : null}
+              {/* Everything else (share, rename, cover, visibility,
+                  collaborators, download) lives in ⋮ ("Mais opções"). */}
 
               <div className="relative">
                 <Button
@@ -733,43 +676,12 @@ export function PlaylistDetailPage() {
             </div>
 
             {canEdit ? (
-              <div className="flex items-center gap-2">
-                {canEdit ? (
-                  <>
-                    <ChipButton
-                      icon={<Plus className="size-4" />}
-                      onClick={() => setAddOpen(true)}
-                    >
-                      Adicionar
-                    </ChipButton>
-                    {!isFavoritesList ? (
-                      <ChipButton
-                        icon={<Pencil className="size-4" />}
-                        onClick={() => {
-                          setDraftName(playlist.name)
-                          setRenaming(true)
-                        }}
-                      >
-                        Renomear
-                      </ChipButton>
-                    ) : null}
-                    {playlist.is_owner && !isFavoritesList ? (
-                      <ChipButton
-                        icon={
-                          playlist.is_public ? (
-                            <Globe className="size-4" />
-                          ) : (
-                            <Lock className="size-4" />
-                          )
-                        }
-                        onClick={togglePublic}
-                      >
-                        {playlist.is_public ? "Pública" : "Privada"}
-                      </ChipButton>
-                    ) : null}
-                  </>
-                ) : null}
-              </div>
+              <ChipButton
+                icon={<Plus className="size-4" />}
+                onClick={() => setAddOpen(true)}
+              >
+                Adicionar músicas
+              </ChipButton>
             ) : null}
           </>
         ) : null}
@@ -866,7 +778,14 @@ export function PlaylistDetailPage() {
           onRemoveCover={() => void handleCoverRemove()}
           onTogglePublic={() => void togglePublic()}
           onCollaborators={() => setCollabOpen(true)}
-          onQueue={() => queueAddMany(playlist.song_ids)}
+          onQueue={() => {
+            queueAddMany(playlist.song_ids)
+            const n = playlist.song_ids.length
+            toast(
+              n === 1 ? "1 música adicionada à fila" : `${n} músicas adicionadas à fila`,
+              playlist.name
+            )
+          }}
           onDownload={requestOfflineDownload}
           onLeave={() => setConfirmingLeave(true)}
           onDelete={handleDelete}
@@ -981,7 +900,7 @@ export function PlaylistDetailPage() {
           if (!playlist || !userId) return
           const failure = await removeCollaborator(playlist.id, userId)
           if (failure) {
-            setError(failure)
+            toast(failure, undefined, { tone: "error" })
             return
           }
           removeCached(playlistDetailCacheKey(playlist.id))

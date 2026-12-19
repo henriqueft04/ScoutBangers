@@ -1,21 +1,22 @@
 import * as React from "react"
-import { Globe, Loader2, Lock, Plus, Trash2, Users } from "lucide-react"
+import { Globe, Loader2, Lock, Plus, Users } from "lucide-react"
 import { useSearchParams } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { SignInDialog } from "@/components/auth/sign-in-dialog"
-import { ConfirmDialog } from "@/components/profile/confirm-dialog"
 import { EmptyState } from "@/components/library/empty-state"
 import { DiscoverPlaylists } from "@/components/playlists/discover-playlists"
 import { PlaylistInvites } from "@/components/playlists/playlist-invites"
 import { PlaylistRow } from "@/components/playlists/playlist-row"
 import { SavedPlaylistsSection } from "@/components/playlists/saved-playlists-section"
 import { useAuth } from "@/hooks/useAuth"
+import { friendlyError } from "@/lib/api-error"
 import { FAVORITES_PLAYLIST_NAME, myPlaylistsOverview } from "@/lib/playlist-saves"
 import { getCached, getStaleCached, setCached } from "@/lib/storage"
 import { supabase } from "@/lib/supabase"
+import { PageTitle } from "@/components/common/page-title"
 
 interface PlaylistRow {
   id: string
@@ -128,6 +129,12 @@ export function PlaylistsPage() {
   const [error, setError] = React.useState<string | null>(null)
   const [signInOpen, setSignInOpen] = React.useState(false)
   const [creating, setCreating] = React.useState(false)
+  const [createError, setCreateError] = React.useState<string | null>(null)
+  const closeCreate = () => {
+    setCreating(false)
+    setNewName("")
+    setCreateError(null)
+  }
   const [newName, setNewName] = React.useState("")
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = searchParams.get("tab") === "descobrir" ? "descobrir" : "minhas"
@@ -188,33 +195,6 @@ export function PlaylistsPage() {
     void reload()
   }, [user, reload])
 
-  const [pendingDelete, setPendingDelete] = React.useState<{
-    id: string
-    name: string
-  } | null>(null)
-
-  const handleDelete = (event: React.MouseEvent, id: string, name: string) => {
-    event.preventDefault()
-    event.stopPropagation()
-    setPendingDelete({ id, name })
-  }
-
-  const performDelete = async (id: string) => {
-    setPendingDelete(null)
-    if (!supabase || !user) return
-    const { error } = await supabase.from("playlists").delete().eq("id", id)
-    if (error) {
-      setError(error.message)
-      return
-    }
-    const next = playlists ? playlists.filter((p) => p.id !== id) : playlists
-    setPlaylists(next)
-    // Keep the cache in sync with the deletion — otherwise a stale cache
-    // read (e.g. the app goes offline right after this) would bring the
-    // just-deleted playlist back.
-    if (next) setCached(playlistsCacheKey(user.id), next, CACHE_TTL_MS)
-  }
-
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!supabase || !user || !newName.trim()) return
@@ -224,11 +204,11 @@ export function PlaylistsPage() {
       .from("playlists")
       .insert({ user_id: user.id, name: newName.trim(), is_public: false })
     if (error) {
-      setError(error.message)
+      // Next to the field, not at the top of the list.
+      setCreateError(friendlyError(error, "Não foi possível criar a playlist."))
       return
     }
-    setNewName("")
-    setCreating(false)
+    closeCreate()
     void reload()
   }
 
@@ -243,20 +223,18 @@ export function PlaylistsPage() {
   if (!user) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 pt-6 md:px-6">
-        <h2 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
+        <PageTitle>
           Playlists
-        </h2>
-        <EmptyState
-          variant="empty"
-          message="Inicia sessão para criar e guardar playlists."
-        />
-        <Button
-          type="button"
-          className="self-start"
-          onClick={() => setSignInOpen(true)}
-        >
-          Iniciar sessão
-        </Button>
+        </PageTitle>
+        <div className="border-border bg-card flex items-center justify-between gap-4 rounded-xl border px-4 py-3">
+          <p className="text-muted-foreground text-sm text-pretty">
+            Inicia sessão para criar e guardar playlists.
+          </p>
+          <Button type="button" size="sm" onClick={() => setSignInOpen(true)}>
+            Iniciar sessão
+          </Button>
+        </div>
+        <DiscoverPlaylists />
         <SignInDialog open={signInOpen} onClose={() => setSignInOpen(false)} />
       </div>
     )
@@ -265,15 +243,15 @@ export function PlaylistsPage() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-3 pt-3 pb-4 md:px-6 md:pt-4">
       <header className="flex items-center justify-between">
-        <h2 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
+        <PageTitle>
           Playlists
-        </h2>
+        </PageTitle>
         {tab === "minhas" ? (
           <Button
             type="button"
             size="sm"
             data-tour-id="playlists-new"
-            onClick={() => setCreating((open) => !open)}
+            onClick={() => (creating ? closeCreate() : setCreating(true))}
           >
             <Plus className="size-4" />
             Nova
@@ -290,30 +268,50 @@ export function PlaylistsPage() {
           {creating ? (
             <form
               onSubmit={handleCreate}
-              className="border-border bg-card flex items-center gap-2 rounded-md border p-2"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") closeCreate()
+              }}
+              className="border-border bg-card flex flex-col gap-2 rounded-md border p-3"
             >
-              <input
-                autoFocus
-                type="text"
-                placeholder="Nome da playlist"
-                value={newName}
-                onChange={(event) => setNewName(event.target.value)}
-                className="border-input bg-background focus-visible:ring-ring/40 flex-1 rounded-md border px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2"
-              />
-              <Button type="submit" size="sm" disabled={!newName.trim()}>
-                Criar
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setCreating(false)
-                  setNewName("")
-                }}
+              <label
+                htmlFor="new-playlist-name"
+                className="text-foreground text-sm font-medium"
               >
-                Cancelar
-              </Button>
+                Nome da nova playlist
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="new-playlist-name"
+                  autoFocus
+                  type="text"
+                  placeholder="Ex.: Para o acampamento"
+                  value={newName}
+                  maxLength={80}
+                  onChange={(event) => {
+                    setNewName(event.target.value)
+                    setCreateError(null)
+                  }}
+                  aria-invalid={Boolean(createError)}
+                  aria-describedby={createError ? "new-playlist-error" : undefined}
+                  className="border-input bg-background focus-visible:ring-ring/40 min-w-0 flex-1 rounded-md border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2"
+                />
+                <Button type="submit" size="sm" disabled={!newName.trim()}>
+                  Criar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={closeCreate}
+                >
+                  Cancelar
+                </Button>
+              </div>
+              {createError ? (
+                <p id="new-playlist-error" className="text-destructive text-xs">
+                  {createError}
+                </p>
+              ) : null}
             </form>
           ) : null}
 
@@ -326,7 +324,11 @@ export function PlaylistsPage() {
           {loading && !playlists ? (
             <EmptyState variant="loading" />
           ) : error && (!playlists || playlists.length === 0) ? (
-            <EmptyState variant="error" message={error} />
+            <EmptyState
+              variant="error"
+              title="Não foi possível carregar as playlists"
+              message={error}
+            />
           ) : !playlists || playlists.length === 0 ? (
             <EmptyState
               variant="empty"
@@ -358,38 +360,29 @@ export function PlaylistsPage() {
                       saveCount={playlist.is_public ? playlist.save_count : 0}
                       coverUrl={playlist.cover_url}
                       previewSongIds={playlist.preview_song_ids}
+                      kindLabel={
+                        playlist.is_collaborator
+                          ? "Colaborativa"
+                          : playlist.is_public
+                            ? "Pública"
+                            : "Privada"
+                      }
                       icon={
                         playlist.is_collaborator ? (
                           <Users
                             className="text-muted-foreground size-3.5 shrink-0"
-                            aria-label="Colaborativa"
+                            aria-hidden
                           />
                         ) : playlist.is_public ? (
                           <Globe
                             className="text-muted-foreground size-3.5 shrink-0"
-                            aria-label="Pública"
+                            aria-hidden
                           />
                         ) : (
                           <Lock
                             className="text-muted-foreground size-3.5 shrink-0"
-                            aria-label="Privada"
+                            aria-hidden
                           />
-                        )
-                      }
-                      action={
-                        playlist.is_collaborator ? undefined : (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Apagar ${playlist.name}`}
-                            onClick={(event) =>
-                              handleDelete(event, playlist.id, playlist.name)
-                            }
-                            className="text-muted-foreground hover:text-destructive"
-                          >
-                            <Trash2 className="size-4" />
-                          </Button>
                         )
                       }
                     />
@@ -399,18 +392,6 @@ export function PlaylistsPage() {
           )}
 
           <SavedPlaylistsSection userId={user.id} />
-
-          <ConfirmDialog
-            open={pendingDelete !== null}
-            title="Apagar playlist"
-            description={`Apagar "${pendingDelete?.name ?? ""}"? Isto não se pode desfazer.`}
-            confirmLabel="Apagar"
-            destructive
-            onCancel={() => setPendingDelete(null)}
-            onConfirm={() =>
-              pendingDelete && void performDelete(pendingDelete.id)
-            }
-          />
         </>
       )}
     </div>

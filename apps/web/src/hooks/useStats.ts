@@ -55,13 +55,6 @@ export interface RegionUserRow {
   user_count: number
 }
 
-export interface WeeklySongRow {
-  week_start: string
-  song_id: string
-  rank: number
-  play_count: number
-}
-
 interface FetchState<T> {
   data: T | null
   loading: boolean
@@ -202,15 +195,4 @@ export function useUsersByRegion(lim = 10) {
     if (error) return { data: null, error }
     return { data: (data ?? []) as RegionUserRow[], error: null }
   }, [lim])
-}
-
-export function useTopSongsWeekly(weeksBack: number | null = 8) {
-  return useRpc<WeeklySongRow[]>(supabaseConfigured, async () => {
-    if (!supabase) return { data: null, error: null }
-    const { data, error } = await supabase.rpc("stats_top_songs_weekly", {
-      weeks_back: weeksBack,
-    })
-    if (error) return { data: null, error }
-    return { data: (data ?? []) as WeeklySongRow[], error: null }
-  }, [weeksBack])
 }

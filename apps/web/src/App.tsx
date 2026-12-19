@@ -41,6 +41,35 @@ function safeSessionStorage(): Storage | null {
   }
 }
 
+/**
+ * Shown while a route's code loads: the shape every page shares (a title
+ * and a list), so the switch doesn't flash an empty screen. Fades in after
+ * a beat, so a fast load never shows it at all.
+ */
+function RouteSkeleton() {
+  return (
+    <div
+      aria-busy
+      aria-label="A carregar"
+      className="animate-in fade-in fill-mode-both mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 pt-4 delay-150 duration-300 md:px-6"
+    >
+      <div className="bg-muted h-8 w-44 animate-pulse rounded-md" />
+      <div className="bg-muted h-4 w-64 max-w-full animate-pulse rounded" />
+      <div className="mt-2 flex flex-col gap-2">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="flex items-center gap-3">
+            <div className="bg-muted size-10 shrink-0 animate-pulse rounded-md" />
+            <div className="flex flex-1 flex-col gap-1.5">
+              <div className="bg-muted h-3.5 w-1/2 animate-pulse rounded" />
+              <div className="bg-muted h-3 w-1/3 animate-pulse rounded" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function lazyWithReload<T extends React.ComponentType<unknown>>(
   factory: () => Promise<{ default: T }>
 ): React.LazyExoticComponent<T> {
@@ -179,7 +208,7 @@ export function App() {
             <ConnectProvider>
               <TourProvider>
                 <AppShell>
-                  <React.Suspense fallback={null}>
+                  <React.Suspense fallback={<RouteSkeleton />}>
                     <Routes>
                       <Route path="/" element={<HomePage />} />
                       <Route path="/music" element={<LibraryPage />} />

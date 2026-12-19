@@ -125,6 +125,28 @@ class AudioEngine {
     }
   }
 
+  /**
+   * The context's state, or null before `start()` (and on iOS, where the
+   * engine is off). Anything but "running" while a deck is playing means
+   * the decks' output is captured by a stalled graph: silence.
+   */
+  get state(): string | null {
+    return this.context ? (this.context.state as string) : null
+  }
+
+  /** Try to resume a stalled context; true if it ends up running. */
+  async resume(): Promise<boolean> {
+    const ctx = this.context
+    if (!ctx) return false
+    if ((ctx.state as string) === "running") return true
+    try {
+      await ctx.resume()
+    } catch {
+      /* refused, typically in the background without a gesture */
+    }
+    return (ctx.state as string) === "running"
+  }
+
   /** True while a volume ramp is still scheduled on this deck. */
   isFading(audio: HTMLAudioElement): boolean {
     const deck = this.decks.get(audio)

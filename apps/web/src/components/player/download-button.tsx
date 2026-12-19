@@ -14,6 +14,8 @@ import type { Song } from "@/lib/types"
 interface DownloadButtonProps {
   song: Song
   className?: string
+  /** Show "Transferir" next to the icon (the fullscreen header has room). */
+  showLabel?: boolean
 }
 
 const OPTION_CLASS =
@@ -26,7 +28,11 @@ const OPTION_CLASS =
  * device. Render it with `key={song.id}` so a busy or failed state never
  * carries over to another song.
  */
-export function DownloadButton({ song, className }: DownloadButtonProps) {
+export function DownloadButton({
+  song,
+  className,
+  showLabel = false,
+}: DownloadButtonProps) {
   const [open, setOpen] = React.useState(false)
   const [saving, setSaving] = React.useState<"idle" | "busy" | "error">("idle")
 
@@ -61,11 +67,16 @@ export function DownloadButton({ song, className }: DownloadButtonProps) {
       <Button
         type="button"
         variant="ghost"
-        size="icon"
+        size={showLabel ? "sm" : "icon"}
         aria-label={failed ? "Falha ao transferir — toca para tentar de novo" : "Transferir música"}
         onClick={() => setOpen(true)}
         disabled={busy}
-        className={cn("touch-manipulation size-10", failed && "text-destructive", className)}
+        className={cn(
+          "touch-manipulation",
+          showLabel ? "h-10 gap-1.5 px-3" : "size-10",
+          failed && "text-destructive",
+          className
+        )}
       >
         {busy ? (
           <Loader2 className="size-5 animate-spin" />
@@ -74,6 +85,11 @@ export function DownloadButton({ song, className }: DownloadButtonProps) {
         ) : (
           <Download className="size-5" />
         )}
+        {showLabel ? (
+          <span aria-hidden className="text-sm font-medium">
+            {failed ? "Tentar de novo" : "Transferir"}
+          </span>
+        ) : null}
       </Button>
       <BottomSheet open={open} title="Transferir música" onClose={() => setOpen(false)}>
         <ul className="flex flex-col gap-1">

@@ -21,8 +21,8 @@ interface PlaylistSaveButtonProps {
 }
 
 /**
- * Save / unsave toggle for a public playlist, with the save count next to
- * it. Renders nothing for the owner, when signed out, or when the playlist
+ * Save / unsave toggle for a public playlist. The save count is already in
+ * the "Guardada por N" line above, so the button doesn't repeat it. Renders nothing for the owner, when signed out, or when the playlist
  * is private.
  */
 export function PlaylistSaveButton({
@@ -31,7 +31,7 @@ export function PlaylistSaveButton({
   isPublic,
 }: PlaylistSaveButtonProps) {
   const { user } = useAuth()
-  const { saved, count, toggle, busy, loaded } = usePlaylistSave(playlistId)
+  const { saved, toggle, busy, loaded } = usePlaylistSave(playlistId)
 
   if (!isPublic) return null
 
@@ -60,11 +60,6 @@ export function PlaylistSaveButton({
         <Bookmark className="size-4" />
       )}
       {saved ? "Guardada" : "Guardar"}
-      {count > 0 ? (
-        <span className="text-muted-foreground ml-1 text-xs tabular-nums">
-          · {count}
-        </span>
-      ) : null}
     </Button>
   )
 }

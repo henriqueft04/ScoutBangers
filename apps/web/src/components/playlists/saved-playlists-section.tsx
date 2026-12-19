@@ -46,7 +46,7 @@ export function SavedPlaylistsSection({ userId }: SavedPlaylistsSectionProps) {
 
   return (
     <section className="mt-6 flex flex-col gap-2">
-      <h3 className="text-muted-foreground text-xs uppercase tracking-wider">
+      <h3 className="text-muted-foreground text-xs font-medium">
         Guardadas
       </h3>
       <ul role="list" className="flex flex-col gap-1">

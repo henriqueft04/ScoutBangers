@@ -1,24 +1,41 @@
 /**
- * Format an ISO timestamp as a short relative-time string ("2 min ago",
- * "1 h ago", "yesterday", "Mon"). Uses Intl.RelativeTimeFormat for
- * locale-aware output.
+ * Short pt-PT relative time for activity feeds: "agora", "há 4 min",
+ * "há 2 h", "ontem", "há 3 dias", then a short date ("12 dez").
+ *
+ * Hand-written rather than Intl.RelativeTimeFormat: the Intl output is
+ * long ("há 4 minutos") and, with an undefined locale, follows the
+ * browser language — English on most desktops — so a Portuguese UI was
+ * showing "4 minutes ago".
  */
-const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" })
-
-const HOUR = 3600
+const MINUTE = 60
+const HOUR = MINUTE * 60
 const DAY = HOUR * 24
+
+const MONTHS_SHORT = [
+  "jan", "fev", "mar", "abr", "mai", "jun",
+  "jul", "ago", "set", "out", "nov", "dez",
+]
 
 export function relativeTime(iso: string, now: number = Date.now()): string {
   const then = Date.parse(iso)
   if (Number.isNaN(then)) return ""
-  const diffSec = Math.round((then - now) / 1000)
-  const abs = Math.abs(diffSec)
+  const diff = Math.max(0, Math.round((now - then) / 1000))
 
-  if (abs < 60) return rtf.format(diffSec >= 0 ? 1 : -1, "second")
-  if (abs < HOUR) return rtf.format(Math.round(diffSec / 60), "minute")
-  if (abs < DAY) return rtf.format(Math.round(diffSec / HOUR), "hour")
-  if (abs < DAY * 7) return rtf.format(Math.round(diffSec / DAY), "day")
+  if (diff < MINUTE) return "agora"
+  if (diff < HOUR) return `há ${Math.floor(diff / MINUTE)} min`
+  if (diff < DAY) return `há ${Math.floor(diff / HOUR)} h`
 
   const date = new Date(then)
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+  const today = new Date(now)
+  today.setHours(0, 0, 0, 0)
+  const days = Math.ceil((today.getTime() - date.getTime()) / (DAY * 1000))
+  if (days <= 1) return "ontem"
+  if (days < 7) return `há ${days} dias`
+  return `${date.getDate()} ${MONTHS_SHORT[date.getMonth()]}`
+}
+
+/** True when the timestamp is recent enough to read as "a ouvir agora". */
+export function isLive(iso: string, now: number = Date.now(), windowMin = 5): boolean {
+  const then = Date.parse(iso)
+  return !Number.isNaN(then) && now - then < windowMin * 60_000
 }

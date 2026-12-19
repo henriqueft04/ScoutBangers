@@ -1,5 +1,5 @@
 import * as React from "react"
-import { GripVertical, Trash2, X } from "lucide-react"
+import { GripVertical, X } from "lucide-react"
 import {
   motion,
   Reorder,
@@ -13,8 +13,10 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { TrackArtwork } from "@/components/library/track-artwork"
 import { useTrackVisuals } from "@/hooks/useTrackVisuals"
+import { toast } from "@/lib/toast"
 import { usePlayer } from "@/hooks/usePlayer"
 import { upcomingSongIds } from "@/lib/jam"
+import { playbackCursorIndex } from "@/lib/playback-cursor"
 import { displayArtist, displayTitle } from "@/lib/song-display"
 import type { QueueItem, Song } from "@/lib/types"
 
@@ -38,6 +40,7 @@ export function QueuePanel({ onClose, className }: QueuePanelProps) {
   const {
     songs,
     currentIndex,
+    isPlaying,
     userQueue,
     playbackList,
     playbackCursorId,
@@ -53,6 +56,53 @@ export function QueuePanel({ onClose, className }: QueuePanelProps) {
     () => new Map(songs.map((song) => [song.id, song])),
     [songs]
   )
+  const currentSong = currentIndex !== null ? songs[currentIndex] : undefined
+
+  // Clearing or removing is one tap away from a mistake: both put back
+  // the queue as it was from the toast.
+  const clearWithUndo = () => {
+    const before = userQueue
+    queueClear()
+    toast(
+      before.length === 1
+        ? "1 música removida da fila"
+        : `${before.length} músicas removidas da fila`,
+      undefined,
+      { action: { label: "Desfazer", onClick: () => queueSet(before) } }
+    )
+  }
+  // "A seguir na lista": put the upcoming order back as it was, unless
+  // playback has moved on since (then the old order no longer fits).
+  const removeUpcomingWithUndo = (songId: string) => {
+    const cursorId = playbackCursorId
+    const here = playbackCursorIndex(playbackList, cursorId)
+    const before = here === -1 ? null : playbackList.slice(here + 1)
+    const song = songsById.get(songId)
+    removeFromUpcoming(songId)
+    if (!before) return
+    toast("Removida da lista", song ? displayTitle(song) : undefined, {
+      action: {
+        label: "Desfazer",
+        onClick: () => {
+          if (latestCursorRef.current !== cursorId) return
+          reorderUpcoming(before)
+        },
+      },
+    })
+  }
+  const latestCursorRef = React.useRef(playbackCursorId)
+  React.useEffect(() => {
+    latestCursorRef.current = playbackCursorId
+  }, [playbackCursorId])
+
+  const removeWithUndo = (index: number) => {
+    const before = userQueue
+    const song = songsById.get(before[index]?.songId ?? "")
+    queueRemove(index)
+    toast("Removida da fila", song ? displayTitle(song) : undefined, {
+      action: { label: "Desfazer", onClick: () => queueSet(before) },
+    })
+  }
 
   // Render data for the "Up next" section: each visible upcoming song,
   // wrapped so it has a stable identity for Reorder.
@@ -100,7 +150,7 @@ export function QueuePanel({ onClose, className }: QueuePanelProps) {
     >
       <header className="border-border flex items-center justify-between border-b px-4 py-3">
         <h2 className="text-foreground text-base font-semibold tracking-tight">
-          A seguir
+          Fila
         </h2>
         <div className="flex items-center gap-1">
           {userQueue.length > 0 ? (
@@ -108,7 +158,7 @@ export function QueuePanel({ onClose, className }: QueuePanelProps) {
               type="button"
               variant="ghost"
               size="sm"
-              onClick={queueClear}
+              onClick={clearWithUndo}
               className="text-muted-foreground hover:text-foreground"
             >
               Limpar
@@ -128,6 +178,16 @@ export function QueuePanel({ onClose, className }: QueuePanelProps) {
         </div>
       </header>
 
+      {currentSong ? (
+        // Pinned: what's playing stays in view while the list scrolls.
+        <section className="border-border border-b px-2 py-2">
+          <h3 className="text-muted-foreground px-2 pb-1 text-xs font-medium">
+            A tocar
+          </h3>
+          <NowPlayingRow song={currentSong} isPlaying={isPlaying} />
+        </section>
+      ) : null}
+
       <div className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-2">
         {userQueue.length === 0 && upcomingItems.length === 0 ? (
           <div className="text-muted-foreground flex h-full items-center justify-center px-6 py-10 text-center text-sm">
@@ -138,8 +198,8 @@ export function QueuePanel({ onClose, className }: QueuePanelProps) {
           <>
             {userQueue.length > 0 ? (
               <section>
-                <h3 className="text-muted-foreground px-2 pb-1 pt-2 text-xs uppercase tracking-wider">
-                  A seguir na fila
+                <h3 className="text-muted-foreground px-2 pb-1 pt-2 text-xs font-medium">
+                  Adicionadas por ti
                 </h3>
                 <Reorder.Group
                   axis="y"
@@ -154,7 +214,7 @@ export function QueuePanel({ onClose, className }: QueuePanelProps) {
                       song={songsById.get(item.songId)}
                       addedBy={item.addedBy}
                       onPlay={() => skipTo(item.songId, index)}
-                      onRemove={() => queueRemove(index)}
+                      onRemove={() => removeWithUndo(index)}
                     />
                   ))}
                 </Reorder.Group>
@@ -162,8 +222,8 @@ export function QueuePanel({ onClose, className }: QueuePanelProps) {
             ) : null}
             {upcomingItems.length > 0 ? (
               <section>
-                <h3 className="text-muted-foreground px-2 pb-1 pt-2 text-xs uppercase tracking-wider">
-                  A seguir
+                <h3 className="text-muted-foreground px-2 pb-1 pt-2 text-xs font-medium">
+                  A seguir na lista
                 </h3>
                 <Reorder.Group
                   axis="y"
@@ -177,7 +237,7 @@ export function QueuePanel({ onClose, className }: QueuePanelProps) {
                       value={item}
                       song={songsById.get(item.id)}
                       onPlay={() => skipTo(item.id)}
-                      onRemove={() => removeFromUpcoming(item.id)}
+                      onRemove={() => removeUpcomingWithUndo(item.id)}
                     />
                   ))}
                 </Reorder.Group>
@@ -185,6 +245,30 @@ export function QueuePanel({ onClose, className }: QueuePanelProps) {
             ) : null}
           </>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** The song playing now, at the top of the queue: not draggable or removable. */
+function NowPlayingRow({ song, isPlaying }: { song: Song; isPlaying: boolean }) {
+  const { ref, meta } = useTrackVisuals<HTMLDivElement>(
+    song.id,
+    true,
+    song.modifiedTime
+  )
+  return (
+    <div ref={ref} className="flex min-w-0 items-center gap-3 rounded-md px-2 py-1.5">
+      <span className="w-4 shrink-0" aria-hidden />
+      <TrackArtwork meta={meta} label={displayTitle(song, meta)} className="size-10" />
+      <div className="min-w-0 flex-1">
+        <p className="text-primary truncate text-sm font-medium">
+          {displayTitle(song, meta)}
+        </p>
+        <p className="text-muted-foreground truncate text-xs">
+          {displayArtist(song, meta) ?? ""}
+          {isPlaying ? null : displayArtist(song, meta) ? " · em pausa" : "Em pausa"}
+        </p>
       </div>
     </div>
   )
@@ -259,7 +343,7 @@ function ReorderableRow<V>({ value, song, addedBy, onPlay, onRemove }: Reorderab
           showRemoveBg ? "opacity-100" : "opacity-0"
         )}
       >
-        <Trash2 className="size-5" />
+        <X className="size-5" />
         <span className="ml-2 text-xs font-medium uppercase tracking-wider">
           Remover
         </span>
@@ -300,7 +384,7 @@ function ReorderableRow<V>({ value, song, addedBy, onPlay, onRemove }: Reorderab
           }}
           className="flex min-w-0 flex-1 items-center gap-3"
         >
-          <TrackArtwork meta={meta} className="size-10" />
+          <TrackArtwork meta={meta} label={song ? title : undefined} className="size-10" />
           <div className="min-w-0 flex-1">
             <p className="text-foreground truncate text-sm font-medium">
               {title}
@@ -327,7 +411,7 @@ function ReorderableRow<V>({ value, song, addedBy, onPlay, onRemove }: Reorderab
           }}
           className="text-muted-foreground hover:text-destructive shrink-0"
         >
-          <Trash2 className="size-4" />
+          <X className="size-4" />
         </Button>
       </motion.div>
     </Reorder.Item>

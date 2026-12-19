@@ -6,9 +6,8 @@ import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { ActivityChart } from "@/components/stats/activity-chart"
-import { BumpChart } from "@/components/stats/bump-chart"
-import { ListenersByRegion } from "@/components/stats/listeners-by-region"
-import { UsersByRegion } from "@/components/stats/users-by-region"
+import { RegionMap } from "@/components/stats/region-map"
+import { RegionRanking } from "@/components/stats/region-ranking"
 import { SummaryCards } from "@/components/stats/summary-cards"
 import { TopArtists } from "@/components/stats/top-artists"
 import { TopListeners } from "@/components/stats/top-listeners"
@@ -22,33 +21,30 @@ import {
   useTopArtists,
   useTopListeners,
   useTopSongs,
-  useTopSongsWeekly,
   type StatsPeriod,
 } from "@/hooks/useStats"
 import { supabaseConfigured } from "@/lib/supabase"
+import { PageTitle } from "@/components/common/page-title"
 
-const SUMMARY_PERIODS: { value: StatsPeriod; label: string }[] = [
-  { value: "week", label: "Esta semana" },
-  { value: "month", label: "Este mês" },
+/** One period for the whole page, in the same words as Home's chart. */
+const PERIODS: { value: StatsPeriod; label: string }[] = [
+  { value: "week", label: "Semana" },
+  { value: "month", label: "Mês" },
   { value: "all", label: "Sempre" },
 ]
 
-const ARTIST_RANGES: { value: number | null; label: string }[] = [
-  { value: 30, label: "Últimos 30 dias" },
-  { value: null, label: "Sempre" },
-]
+/** Artists and the activity chart count days back rather than periods. */
+const PERIOD_DAYS: Record<StatsPeriod, number | null> = {
+  week: 7,
+  month: 30,
+  all: null,
+}
 
-const ACTIVITY_RANGES: { value: number | null; label: string }[] = [
-  { value: 30, label: "Últimos 30 dias" },
-  { value: 90, label: "Últimos 90 dias" },
-  { value: null, label: "Sempre" },
-]
-
-const WEEKLY_SONGS_RANGES: { value: number | null; label: string }[] = [
-  { value: 8, label: "Últimas 8 semanas" },
-  { value: 24, label: "Últimas 24 semanas" },
-  { value: null, label: "Sempre" },
-]
+const PERIOD_PHRASE: Record<StatsPeriod, string> = {
+  week: "esta semana",
+  month: "este mês",
+  all: "desde o início",
+}
 
 /**
  * /estatisticas — group-wide listening stats. Aggregates everyone's plays
@@ -63,31 +59,52 @@ export function StatsPage() {
     [songs]
   )
 
-  const [summaryPeriod, setSummaryPeriod] = React.useState<StatsPeriod>("week")
-  const [songsPeriod, setSongsPeriod] = React.useState<StatsPeriod>("week")
-  const [listenersPeriod, setListenersPeriod] =
-    React.useState<StatsPeriod>("week")
-  const [regionPeriod, setRegionPeriod] = React.useState<StatsPeriod>("week")
-  const [artistRange, setArtistRange] = React.useState<number | null>(30)
-  const [activityRange, setActivityRange] = React.useState<number | null>(30)
-  const [weeklySongsRange, setWeeklySongsRange] = React.useState<number | null>(8)
+  const [period, setPeriod] = React.useState<StatsPeriod>("week")
+  const summaryPeriod = period
+  const regionPeriod = period
+  const days = PERIOD_DAYS[period]
 
-  const summary = useStatsSummary(summaryPeriod)
-  const topSongs = useTopSongs(songsPeriod, 10)
-  const listeners = useTopListeners(listenersPeriod, 10)
-  const artists = useTopArtists(artistRange, 10)
-  const regions = useListenersByRegion(regionPeriod, 10)
+  const summary = useStatsSummary(period)
+  const topSongs = useTopSongs(period, 10)
+  const listeners = useTopListeners(period, 10)
+  const artists = useTopArtists(days, 10)
+  // Every região/núcleo row, so the map's per-região totals are complete;
+  // the list under it still shows the top 10.
+  const regions = useListenersByRegion(regionPeriod, 300)
+  const playsByRegiao = React.useMemo(() => {
+    const totals = new Map<string, number>()
+    for (const row of regions.data ?? []) {
+      totals.set(row.regiao, (totals.get(row.regiao) ?? 0) + row.play_count)
+    }
+    return totals
+  }, [regions.data])
+  const topRegionPlays = React.useMemo(
+    () =>
+      regions.data
+        ?.slice(0, 10)
+        .map((row) => ({ regiao: row.regiao, nucleo: row.nucleo, value: row.play_count })) ??
+      null,
+    [regions.data]
+  )
   const usersByRegion = useUsersByRegion(10)
-  const activity = usePlaysPerDay(activityRange)
-  const weeklySongs = useTopSongsWeekly(weeklySongsRange)
+  const regionUsers = React.useMemo(
+    () =>
+      usersByRegion.data?.map((row) => ({
+        regiao: row.regiao,
+        nucleo: row.nucleo,
+        value: row.user_count,
+      })) ?? null,
+    [usersByRegion.data]
+  )
+  const activity = usePlaysPerDay(days)
 
   if (!supabaseConfigured) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-10 text-center">
         <BarChart3 className="text-muted-foreground mx-auto size-10" />
-        <h2 className="text-foreground text-xl font-semibold tracking-tight">
+        <h1 className="text-foreground text-xl font-semibold tracking-tight">
           Estatísticas indisponíveis
-        </h2>
+        </h1>
         <p className="text-muted-foreground text-sm">
           O Supabase não está configurado nesta instalação.
         </p>
@@ -103,16 +120,14 @@ export function StatsPage() {
             asChild
             variant="ghost"
             size="icon-sm"
-            className="text-muted-foreground hover:text-foreground -ml-2 lg:hidden"
+            className="text-muted-foreground hover:text-foreground touch-target -ml-2 lg:hidden"
             aria-label="Voltar"
           >
             <Link to="/">
               <ArrowLeft />
             </Link>
           </Button>
-          <h2 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
-            Estatísticas
-          </h2>
+          <PageTitle>Estatísticas</PageTitle>
         </div>
         <p className="text-muted-foreground text-sm leading-relaxed">
           O que o grupo tem andado a ouvir. Os totais incluem reproduções
@@ -121,17 +136,18 @@ export function StatsPage() {
         </p>
       </header>
 
-      <Section
-        title="Resumo"
-        toolbar={
-          <SegmentedControl
-            value={summaryPeriod}
-            options={SUMMARY_PERIODS}
-            onChange={setSummaryPeriod}
-            ariaLabel="Período do resumo"
-          />
-        }
-      >
+      {/* One period for every section; stays in reach while scrolling. */}
+      {/* Right-aligned: the "Instalar" pill floats at the left on phones. */}
+      <div className="bg-background sticky top-[calc(env(safe-area-inset-top)+3.3rem)] z-10 -mx-3 flex items-center justify-end px-3 py-2 md:top-[calc(env(safe-area-inset-top)+3.8rem)] md:-mx-6 md:px-6 lg:top-0">
+        <SegmentedControl
+          value={period}
+          options={PERIODS}
+          onChange={setPeriod}
+          ariaLabel="Período das estatísticas"
+        />
+      </div>
+
+      <Section title="Resumo">
         <SummaryCards
           data={summary.data}
           loading={summary.loading}
@@ -141,14 +157,6 @@ export function StatsPage() {
 
       <Section
         title="Músicas mais ouvidas"
-        toolbar={
-          <SegmentedControl
-            value={songsPeriod}
-            options={SUMMARY_PERIODS}
-            onChange={setSongsPeriod}
-            ariaLabel="Período das músicas"
-          />
-        }
       >
         <TopSongs
           rows={topSongs.data}
@@ -159,93 +167,63 @@ export function StatsPage() {
 
       <Section
         title="Maiores ouvintes"
-        toolbar={
-          <SegmentedControl
-            value={listenersPeriod}
-            options={SUMMARY_PERIODS}
-            onChange={setListenersPeriod}
-            ariaLabel="Período dos ouvintes"
-          />
-        }
       >
         <TopListeners rows={listeners.data} loading={listeners.loading} />
       </Section>
 
       <Section
         title="Artistas mais ouvidos"
-        toolbar={
-          <SegmentedControl
-            value={artistRange}
-            options={ARTIST_RANGES}
-            onChange={setArtistRange}
-            ariaLabel="Período dos artistas"
-          />
-        }
       >
         <TopArtists rows={artists.data} loading={artists.loading} />
       </Section>
 
       <Section
         title="Regiões / Núcleos"
-        toolbar={
-          <SegmentedControl
-            value={regionPeriod}
-            options={SUMMARY_PERIODS}
-            onChange={setRegionPeriod}
-            ariaLabel="Período das regiões"
-          />
-        }
       >
-        <ListenersByRegion rows={regions.data} loading={regions.loading} />
+        {/* The map ranks regiões, the list núcleos: each says which, so
+            "2" on the map isn't read as "2" in the list. */}
+        <div className="grid items-start gap-6 md:grid-cols-[minmax(0,18rem)_1fr]">
+          <div className="flex flex-col gap-2">
+            <h3 className="text-muted-foreground text-xs font-medium">
+              Por região
+            </h3>
+            <RegionMap
+              totals={playsByRegiao}
+              unit={["reprodução", "reproduções"]}
+              loading={regions.loading && !regions.data}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <h3 className="text-muted-foreground text-xs font-medium">
+              Top 10 núcleos
+            </h3>
+            <RegionRanking
+              rows={topRegionPlays}
+              loading={regions.loading}
+              unit={["reprodução", "reproduções"]}
+              emptyMessage="Sem dados de regiões neste período."
+            />
+          </div>
+        </div>
       </Section>
 
       <Section
         title="Utilizadores por região / núcleo"
         subtitle="Utilizadores registados com região definida no perfil."
       >
-        <UsersByRegion rows={usersByRegion.data} loading={usersByRegion.loading} />
+        <RegionRanking
+          rows={regionUsers}
+          loading={usersByRegion.loading}
+          unit={["utilizador", "utilizadores"]}
+          emptyMessage="Sem utilizadores com região definida."
+        />
       </Section>
 
       <Section
         title="Atividade"
-        subtitle={
-          activityRange === null
-            ? "Reproduções por dia desde o início."
-            : `Reproduções por dia nos últimos ${activityRange} dias.`
-        }
-        toolbar={
-          <SegmentedControl
-            value={activityRange}
-            options={ACTIVITY_RANGES}
-            onChange={setActivityRange}
-            ariaLabel="Período da atividade"
-          />
-        }
+        subtitle={`Reproduções por dia ${PERIOD_PHRASE[period]}.`}
       >
         <ActivityChart rows={activity.data} loading={activity.loading} />
-      </Section>
-
-      <Section
-        title="Top 10 ao longo do tempo"
-        subtitle={
-          weeklySongsRange === null
-            ? "Posição semanal das músicas mais ouvidas ao longo de todo o período."
-            : `Posição semanal das músicas mais ouvidas (últimas ${weeklySongsRange} semanas).`
-        }
-        toolbar={
-          <SegmentedControl
-            value={weeklySongsRange}
-            options={WEEKLY_SONGS_RANGES}
-            onChange={setWeeklySongsRange}
-            ariaLabel="Período do top semanal"
-          />
-        }
-      >
-        <BumpChart
-          rows={weeklySongs.data}
-          loading={weeklySongs.loading}
-          songsById={songsById}
-        />
       </Section>
     </div>
   )
@@ -263,9 +241,9 @@ function Section({ title, subtitle, toolbar, children }: SectionProps) {
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="flex flex-col gap-0.5">
-          <h3 className="text-foreground text-lg font-semibold tracking-tight">
+          <h2 className="text-foreground text-lg font-semibold tracking-tight">
             {title}
-          </h3>
+          </h2>
           {subtitle ? (
             <p className="text-muted-foreground text-xs">{subtitle}</p>
           ) : null}
@@ -306,7 +284,7 @@ function SegmentedControl<T extends string | number | null>({
             aria-checked={active}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "rounded px-2.5 py-1 font-medium transition-colors touch-manipulation",
+              "touch-target rounded px-3 py-1.5 font-medium transition-colors touch-manipulation",
               active
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground"
@@ -319,3 +297,4 @@ function SegmentedControl<T extends string | number | null>({
     </div>
   )
 }
+

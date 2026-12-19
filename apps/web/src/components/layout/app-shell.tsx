@@ -5,13 +5,16 @@ import { BottomNav } from "./bottom-nav"
 import { DesktopSidebar } from "./desktop-sidebar"
 import { FriendsRail } from "./friends-rail"
 import { Header } from "./header"
+import { KeyboardShortcuts } from "./keyboard-shortcuts"
 import { NewSongsBanner } from "@/components/library/new-songs-banner"
+import { InstallBubble } from "@/components/onboarding/install-bubble"
 import { InstallPrompt } from "@/components/onboarding/install-prompt"
+import { PrivacyPrompt } from "@/components/onboarding/privacy-prompt"
 import { FullscreenPlayer } from "@/components/player/fullscreen-player"
+import { Toaster } from "@/components/common/toaster"
 import { LyricsPanel } from "@/components/player/lyrics-panel"
 import { PlayerBar } from "@/components/player/player-bar"
 import { useMediaSession } from "@/hooks/useMediaSession"
-import { usePlayer } from "@/hooks/usePlayer"
 import { usePlayTracking } from "@/hooks/usePlayTracking"
 
 interface AppShellProps {
@@ -31,35 +34,6 @@ interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   useMediaSession()
   usePlayTracking()
-  const { toggle } = usePlayer()
-
-  // Desktop-only: spacebar toggles play/pause from anywhere in the app,
-  // unless focus is in an editable field (input, textarea, contentEditable)
-  // or a button — buttons get spacebar to fire their own click handler.
-  React.useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== "Space" && event.key !== " ") return
-      if (event.ctrlKey || event.metaKey || event.altKey) return
-      if (!window.matchMedia("(min-width: 1024px)").matches) return
-      const target = event.target as HTMLElement | null
-      if (target) {
-        const tag = target.tagName
-        if (
-          tag === "INPUT" ||
-          tag === "TEXTAREA" ||
-          tag === "SELECT" ||
-          tag === "BUTTON" ||
-          target.isContentEditable
-        ) {
-          return
-        }
-      }
-      event.preventDefault()
-      toggle()
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [toggle])
 
 
   const [fullscreen, setFullscreen] = React.useState(false)
@@ -110,7 +84,12 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <div className="bg-background text-foreground flex min-h-svh flex-col">
-      <div className="flex min-h-svh flex-1 flex-col lg:flex-row">
+      {/* Behind the fullscreen player the page is out of reach: no tab
+          stops, no screen-reader browsing into it. */}
+      <div
+        className="flex min-h-svh flex-1 flex-col lg:flex-row"
+        inert={fullscreen}
+      >
         <DesktopSidebar />
         <div className="flex min-w-0 flex-1 flex-col">
           {desktopPanel === "lyrics" ? (
@@ -129,7 +108,7 @@ export function AppShell({ children }: AppShellProps) {
         </div>
         <FriendsRail />
       </div>
-      <div className="sticky inset-x-0 bottom-0 z-20">
+      <div className="sticky inset-x-0 bottom-0 z-20" inert={fullscreen}>
         <PlayerBar
           onExpand={open}
           onOpenQueue={openQueue}
@@ -143,6 +122,10 @@ export function AppShell({ children }: AppShellProps) {
         initialPanel={initialPanel}
       />
       <InstallPrompt />
+      <InstallBubble />
+      <PrivacyPrompt />
+      <KeyboardShortcuts onOpenQueue={openQueue} />
+      <Toaster />
     </div>
   )
 }

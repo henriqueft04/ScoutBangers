@@ -7,6 +7,8 @@ import { cn } from "@workspace/ui/lib/utils"
 import { usePlayer } from "@/hooks/usePlayer"
 import { useTrackVisuals } from "@/hooks/useTrackVisuals"
 import { displayArtist, displayTitle } from "@/lib/song-display"
+import { formatCount } from "@/lib/format"
+import { toast } from "@/lib/toast"
 import type { Song } from "@/lib/types"
 
 import { FavoriteButton } from "./favorite-button"
@@ -43,9 +45,9 @@ const SWIPE_MAX_PX = 120
 /**
  * One row in the library list. Tap to play, swipe right to add to queue.
  *
- * Implemented as `role="button"` rather than a `<button>` element so we can
- * legally nest a `<Link>` for the artist — `<a>` inside `<button>` is invalid
- * HTML. Keyboard activation is wired explicitly to keep this accessible.
+ * The row itself isn't a button: one real <button> stretched under it plays
+ * the song, and the queue and heart buttons sit on top of it, so no control
+ * is nested inside another (which screen readers flatten into one).
  *
  * Embedded tags (artwork + artist + tag-title) load lazily once the
  * row scrolls into view. The marquee animation only runs on the
@@ -76,16 +78,6 @@ export function SongRow({
     onPlay(index)
   }, [onPlay, index])
 
-  const handleKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault()
-        handleActivate()
-      }
-    },
-    [handleActivate]
-  )
-
   // Swipe-right to enqueue. Pointer-based so it works for touch, mouse,
   // and trackpad alike. If the user drags past SWIPE_THRESHOLD_PX
   // horizontally we add the song to the queue and snap back. Vertical
@@ -94,6 +86,12 @@ export function SongRow({
   const startYRef = React.useRef<number | null>(null)
   const swipingRef = React.useRef(false)
   const pointerIdRef = React.useRef<number | null>(null)
+  // Set when a horizontal swipe commits; read (and cleared) by onClick.
+  // `offset` can't be used for this: it is reset to 0 on pointerup and
+  // React re-renders before the click fires, so the click saw 0 and
+  // started the song the user had just queued.
+  const didSwipeRef = React.useRef(false)
+  const crossedRef = React.useRef(false)
   const [offset, setOffset] = React.useState(0)
   const [enqueueFlash, setEnqueueFlash] = React.useState(false)
 
@@ -103,6 +101,7 @@ export function SongRow({
     startXRef.current = event.clientX
     startYRef.current = event.clientY
     swipingRef.current = false
+    didSwipeRef.current = false
     pointerIdRef.current = event.pointerId
   }
 
@@ -130,13 +129,21 @@ export function SongRow({
       }
     }
     if (swipingRef.current && dx > 0) {
-      setOffset(Math.min(dx, SWIPE_MAX_PX))
+      const next = Math.min(dx, SWIPE_MAX_PX)
+      // One tick of haptic feedback the moment the swipe would count.
+      const crossed = next >= SWIPE_THRESHOLD_PX
+      if (crossed && !crossedRef.current) navigator.vibrate?.(8)
+      crossedRef.current = crossed
+      setOffset(next)
     }
   }
 
   const onPointerEnd = () => {
+    if (swipingRef.current) didSwipeRef.current = true
+    crossedRef.current = false
     if (swipingRef.current && offset >= SWIPE_THRESHOLD_PX) {
       queueAdd(song.id)
+      toast("Adicionada à fila", title)
       setEnqueueFlash(true)
       window.setTimeout(() => setEnqueueFlash(false), 700)
     }
@@ -153,54 +160,68 @@ export function SongRow({
       <div
         aria-hidden
         className={cn(
-          "absolute inset-y-0 left-0 flex items-center justify-start rounded-md pl-4 transition-opacity",
-          "bg-primary/10 text-primary",
+          "absolute inset-y-0 left-0 flex items-center justify-start rounded-md pl-4 transition-[opacity,background-color] duration-150",
+          offset >= SWIPE_THRESHOLD_PX || enqueueFlash
+            ? "bg-primary/20 text-primary"
+            : "bg-primary/10 text-primary",
           offset > 8 || enqueueFlash ? "opacity-100" : "opacity-0"
         )}
       >
-        <ListPlus className="size-5" />
+        <ListPlus
+          className={cn(
+            "size-5 transition-transform duration-150 ease-[var(--ease-out)]",
+            offset >= SWIPE_THRESHOLD_PX && "scale-[1.15]"
+          )}
+        />
         <span className="ml-2 text-xs font-medium uppercase tracking-wider">
           {enqueueFlash ? "Adicionada" : "Fila"}
         </span>
       </div>
       <div
-        role="button"
-        tabIndex={0}
-        onClick={(event) => {
-          // Treat as a tap only when no real swipe happened.
-          if (offset > 4) {
-            event.preventDefault()
-            return
-          }
-          handleActivate()
-        }}
-        onKeyDown={handleKeyDown}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
         data-current={isCurrent || undefined}
-        aria-label={
-          isCurrent && isPlaying ? `Pausar ${title}` : `Reproduzir ${title}`
-        }
         style={{
           transform: offset > 0 ? `translateX(${offset}px)` : undefined,
-          transition: offset > 0 ? "none" : "transform 200ms ease-out",
+          transition:
+            offset > 0
+              ? "none"
+              : "transform 240ms var(--ease-out), background-color 150ms ease",
         }}
         className={cn(
-          "group/row bg-background flex w-full touch-pan-y cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-left",
-          "hover:bg-muted active:bg-accent transition-colors",
-          "focus-visible:ring-ring/40 focus-visible:ring-3 focus-visible:outline-none",
+          "group/row bg-background relative flex w-full touch-pan-y cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-left",
+          "hover:bg-muted has-[>button:first-child:active]:bg-accent transition-colors",
+          "has-[>button:first-child:focus-visible]:ring-ring/40 has-[>button:first-child:focus-visible]:ring-3",
           "data-[current]:bg-accent",
           "min-h-14 md:min-h-12"
         )}
       >
+        <button
+          type="button"
+          onClick={(event) => {
+            // Treat as a tap only when no real swipe happened.
+            if (didSwipeRef.current || offset > 4) {
+              didSwipeRef.current = false
+              event.preventDefault()
+              return
+            }
+            handleActivate()
+          }}
+          aria-label={
+            isCurrent && isPlaying ? `Pausar ${title}` : `Reproduzir ${title}`
+          }
+          className="absolute inset-0 rounded-md focus-visible:outline-none"
+        />
         {rank !== undefined ? (
           <span
             aria-hidden
             className={cn(
-              "w-5 shrink-0 text-center text-base font-semibold tabular-nums md:w-6",
-              isCurrent ? "text-primary" : "text-muted-foreground"
+              "font-heading w-6 shrink-0 text-center font-bold tabular-nums tracking-tight md:w-7",
+              // The podium reads heavier than the rest of the chart.
+              rank <= 3 ? "text-xl text-foreground" : "text-base text-muted-foreground",
+              isCurrent && "text-primary"
             )}
           >
             {rank}
@@ -208,11 +229,12 @@ export function SongRow({
         ) : null}
         <TrackArtwork
           meta={meta}
-          className="size-10 md:size-11"
+          label={title}
+          className="pointer-events-none size-10 md:size-11"
           overlay={
             <span
               className={cn(
-                "bg-foreground/40 text-primary-foreground pointer-events-none absolute inset-0 hidden items-center justify-center rounded-md",
+                "pointer-events-none absolute inset-0 bg-black/45 text-white hidden items-center justify-center rounded-md",
                 "group-hover/row:flex group-data-[current]/row:flex"
               )}
             >
@@ -220,7 +242,8 @@ export function SongRow({
             </span>
           }
         />
-        <div className="min-w-0 flex-1">
+        {/* Click-through: taps on the cover and text reach the play button. */}
+        <div className="pointer-events-none min-w-0 flex-1">
           <MarqueeText
             enabled={isCurrent}
             className={cn(
@@ -241,7 +264,7 @@ export function SongRow({
             if (!showArtist && !showCount) return null
             const countLabel =
               showCount
-                ? `${playCount!.toLocaleString()} ${
+                ? `${formatCount(playCount!)} ${
                     playCount === 1 ? "reprodução" : "reproduções"
                   }`
                 : null
@@ -251,11 +274,15 @@ export function SongRow({
               // the user meant to play the song. Artist navigation is
               // still available from the player bar / fullscreen
               // player.
-              <p className="text-muted-foreground truncate text-xs">
-                {showArtist ? artist : null}
-                {showArtist && countLabel ? " · " : null}
+              // The artist gives way to the count: a long name truncates,
+              // the number never does.
+              <p className="text-muted-foreground flex min-w-0 text-xs">
+                {showArtist ? <span className="truncate">{artist}</span> : null}
                 {countLabel ? (
-                  <span className="tabular-nums">{countLabel}</span>
+                  <span className="shrink-0 whitespace-pre tabular-nums">
+                    {showArtist ? " · " : null}
+                    {countLabel}
+                  </span>
                 ) : null}
               </p>
             )
@@ -269,8 +296,9 @@ export function SongRow({
           onClick={(event) => {
             event.stopPropagation()
             queueAdd(song.id)
+            toast("Adicionada à fila", title)
           }}
-          className="text-muted-foreground hover:text-foreground touch-manipulation"
+          className="text-muted-foreground hover:text-foreground touch-target touch-manipulation"
         >
           <ListPlus className="size-4" />
         </Button>

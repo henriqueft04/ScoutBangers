@@ -12,6 +12,8 @@ interface TrackArtworkProps {
   /** Optional element rendered absolutely on top — e.g. a hover play overlay. */
   overlay?: React.ReactNode
   alt?: string
+  /** Song title for the generated cover when there's no picture. */
+  label?: string
 }
 
 /**
@@ -26,6 +28,7 @@ export function TrackArtwork({
   className,
   overlay,
   alt = "",
+  label,
 }: TrackArtworkProps) {
   return (
     <div className={cn("relative shrink-0", className)}>
@@ -38,7 +41,7 @@ export function TrackArtwork({
           className="size-full rounded-md object-cover"
         />
       ) : (
-        <SongArtwork className="size-full" />
+        <SongArtwork className="size-full" label={label ?? meta?.title} />
       )}
       {overlay}
     </div>

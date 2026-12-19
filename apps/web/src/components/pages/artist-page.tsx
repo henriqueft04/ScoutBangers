@@ -14,6 +14,7 @@ import { usePlayer } from "@/hooks/usePlayer"
 import { useSongPlayCounts } from "@/hooks/useSongPlayCounts"
 import { fetchArtistListeners } from "@/lib/artist-listeners"
 import { songsByArtist } from "@/lib/artists"
+import { formatCount } from "@/lib/format"
 
 /**
  * Spotify-like artist profile. Resolved from the URL segment, lists every
@@ -42,6 +43,14 @@ export function ArtistPage() {
 
   // All-time play counts per song, for each row and the artist's total.
   const playCounts = useSongPlayCounts()
+  // Most played first, like an artist's "Populares"; ties keep A–Z.
+  const ordered = React.useMemo(
+    () =>
+      [...matched].sort(
+        (a, b) => (playCounts.get(b.id) ?? 0) - (playCounts.get(a.id) ?? 0)
+      ),
+    [matched, playCounts]
+  )
 
   const [listeners, setListeners] = React.useState<number | null>(null)
   React.useEffect(() => {
@@ -67,10 +76,10 @@ export function ArtistPage() {
 
   const handlePlay = React.useCallback(
     (filteredIndex: number) => {
-      const song = matched[filteredIndex]
-      if (song) playFromList(song, matched)
+      const song = ordered[filteredIndex]
+      if (song) playFromList(song, ordered)
     },
-    [matched, playFromList]
+    [ordered, playFromList]
   )
 
   return (
@@ -102,7 +111,7 @@ export function ArtistPage() {
           </h1>
           {listeners ? (
             <p className="text-foreground mt-1 text-sm font-medium">
-              {listeners.toLocaleString()}{" "}
+              {formatCount(listeners)}{" "}
               {listeners === 1 ? "ouvinte mensal" : "ouvintes mensais"}
             </p>
           ) : null}
@@ -111,13 +120,13 @@ export function ArtistPage() {
             {totalPlays > 0 ? (
               <>
                 {" · "}
-                {totalPlays.toLocaleString()}{" "}
+                {formatCount(totalPlays)}{" "}
                 {totalPlays === 1 ? "reprodução" : "reproduções"}
               </>
             ) : null}
           </p>
         </div>
-        <PlayShuffleButtons songs={matched} playLabel="Reproduzir artista" />
+        <PlayShuffleButtons songs={ordered} playLabel="Reproduzir artista" />
       </div>
 
       {matched.length === 0 ? (
@@ -127,10 +136,10 @@ export function ArtistPage() {
         />
       ) : (
         <SongList
-          songs={matched}
+          songs={ordered}
           currentIndex={
             currentSongId
-              ? matched.findIndex((s) => s.id === currentSongId)
+              ? ordered.findIndex((s) => s.id === currentSongId)
               : null
           }
           isPlaying={isPlaying}

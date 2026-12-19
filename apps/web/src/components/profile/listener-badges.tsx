@@ -75,43 +75,51 @@ export function ListenerBadges({ userId, counts }: ListenerBadgesProps) {
   if (total === 0) return null
 
   const tiers: Tier[] = [
-    { key: "gold", rank: 1, label: "1.º lugar", count: counts.gold, color: "text-amber-400" },
-    { key: "silver", rank: 2, label: "2.º lugar", count: counts.silver, color: "text-slate-300" },
-    { key: "bronze", rank: 3, label: "3.º lugar", count: counts.bronze, color: "text-amber-700" },
+    { key: "gold", rank: 1, label: "1.º lugar", count: counts.gold, color: "text-medal-gold" },
+    { key: "silver", rank: 2, label: "2.º lugar", count: counts.silver, color: "text-medal-silver" },
+    { key: "bronze", rank: 3, label: "3.º lugar", count: counts.bronze, color: "text-medal-bronze" },
   ]
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-muted-foreground text-xs uppercase tracking-wider">
-        Distinções
-      </h3>
-      <ul role="list" className="flex flex-wrap gap-2">
-        {uploadCount > 0 && (
-          <li>
-            <button
-              type="button"
-              onClick={() => setUploadsModalOpen(true)}
-              className="border-border bg-card hover:bg-accent/40 flex items-center gap-2 rounded-full border px-3 py-1.5 transition-colors"
-              aria-label="Ver informação sobre badge de uploads"
-            >
-              <Music className="size-4 text-emerald-500" />
-              <span className="text-foreground text-sm font-medium">
-                Uploads
-              </span>
-              <span className="text-muted-foreground text-xs">
-                ×{uploadCount}
-              </span>
-            </button>
-          </li>
-        )}
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-muted-foreground text-xs font-medium">
+          Distinções
+        </h2>
+        {/* The chips alone ("1.º ×6") didn't say what was counted. */}
+        <p className="text-muted-foreground text-xs">
+          Semanas no pódio dos ouvintes e músicas enviadas. Toca para ver.
+        </p>
+      </div>
+      {uploadCount > 0 && (
+        <div>
+          <button
+            type="button"
+            onClick={() => setUploadsModalOpen(true)}
+            className="border-border bg-card hover:bg-accent/40 flex items-center gap-2 rounded-full border px-3 py-1.5 transition-colors"
+            aria-label="Ver informação sobre badge de uploads"
+          >
+            <Music className="size-4 text-primary" />
+            <span className="text-foreground text-sm font-medium tabular-nums">
+              {uploadCount}
+            </span>
+            <span className="text-muted-foreground text-xs">
+              {uploadCount === 1 ? "música enviada" : "músicas enviadas"}
+            </span>
+          </button>
+        </div>
+      )}
+      {/* Weekly places sit side by side in one row of three, whatever the
+          screen width: compact tiles instead of wrapping pills. */}
+      <ul role="list" className="grid grid-cols-3 gap-2">
         {tiers
           .filter((tier) => tier.count > 0)
           .map((tier) => (
-            <li key={tier.key}>
+            <li key={tier.key} className="min-w-0">
               <button
                 type="button"
                 onClick={() => setOpenTier(tier)}
-                className="border-border bg-card hover:bg-accent/40 flex items-center gap-2 rounded-full border px-3 py-1.5 transition-colors"
+                className="border-border bg-card hover:bg-accent/40 flex w-full items-center justify-center gap-1.5 rounded-full border px-2 py-1.5 transition-[background-color,transform] duration-150 active:scale-[0.97]"
                 aria-label={`Ver semanas do ${tier.label}`}
               >
                 {tier.rank === 1 ? (
@@ -119,11 +127,12 @@ export function ListenerBadges({ userId, counts }: ListenerBadgesProps) {
                 ) : (
                   <Medal className={cn("size-4", tier.color)} />
                 )}
-                <span className="text-foreground text-sm font-medium">
-                  {tier.label}
+                <span className="text-foreground text-sm font-medium tabular-nums">
+                  {tier.count}×
                 </span>
-                <span className="text-muted-foreground text-xs">
-                  ×{tier.count}
+                <span className="text-muted-foreground truncate text-xs">
+                  {tier.rank}.º
+                  <span className="max-[400px]:hidden"> lugar</span>
                 </span>
               </button>
             </li>
@@ -165,7 +174,7 @@ function UploadsInfoModal({ count, onClose }: { count: number; onClose: () => vo
       >
         <header className="flex items-center justify-between gap-3 px-6 pt-5 pb-3">
           <div className="flex items-center gap-2">
-            <Music className="size-5 text-emerald-500" />
+            <Music className="size-5 text-primary" />
             <h2 className="text-foreground text-base font-semibold tracking-tight">
               Uploads — {count} {count === 1 ? "música" : "músicas"}
             </h2>

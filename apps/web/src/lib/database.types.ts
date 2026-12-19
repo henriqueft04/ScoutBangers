@@ -15,12 +15,14 @@ export interface Database {
           banner_url: string | null
           share_activity: boolean
           show_badges: boolean
+          privacy_chosen: boolean
           tour_completed_at: string | null
           update_tour_seen: boolean | null
           jam_tour_seen: boolean | null
           playlists_tour_seen: boolean | null
           artists_tour_seen: boolean | null
           connect_tour_seen: boolean | null
+          chords_tour_seen: boolean | null
           created_at: string
           regiao: string | null
           nucleo: string | null
@@ -35,12 +37,14 @@ export interface Database {
           banner_url?: string | null
           share_activity?: boolean
           show_badges?: boolean
+          privacy_chosen?: boolean
           tour_completed_at?: string | null
           update_tour_seen?: boolean | null
           jam_tour_seen?: boolean | null
           playlists_tour_seen?: boolean | null
           artists_tour_seen?: boolean | null
           connect_tour_seen?: boolean | null
+          chords_tour_seen?: boolean | null
           created_at?: string
           regiao?: string | null
           nucleo?: string | null
@@ -55,12 +59,14 @@ export interface Database {
           banner_url?: string | null
           share_activity?: boolean
           show_badges?: boolean
+          privacy_chosen?: boolean
           tour_completed_at?: string | null
           update_tour_seen?: boolean | null
           jam_tour_seen?: boolean | null
           playlists_tour_seen?: boolean | null
           artists_tour_seen?: boolean | null
           connect_tour_seen?: boolean | null
+          chords_tour_seen?: boolean | null
           created_at?: string
           regiao?: string | null
           nucleo?: string | null
@@ -281,6 +287,7 @@ export interface Database {
           genre: string | null
           audio_path: string
           thumbnail_path: string | null
+          reject_reason?: string | null
           created_at: string
         }
         Insert: {

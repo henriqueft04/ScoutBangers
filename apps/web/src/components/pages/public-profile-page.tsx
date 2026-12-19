@@ -1,18 +1,19 @@
 import * as React from "react"
-import { ArrowLeft, Loader2, ListMusic } from "lucide-react"
+import { ArrowLeft, Loader2, ListMusic, UserRoundX } from "lucide-react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 
 import { EmptyState } from "@/components/library/empty-state"
 import { ListenerBadges } from "@/components/profile/listener-badges"
 import { ListeningStats } from "@/components/profile/listening-stats"
+import { ProfileTops } from "@/components/profile/profile-tops"
 import { ProfileHeader } from "@/components/profile/profile-header"
-import { TopList } from "@/components/profile/top-list"
 import { useAuth } from "@/hooks/useAuth"
 import { useTopStats, useUserListeningStats } from "@/hooks/useTopStats"
 import { useUserBadges } from "@/hooks/useUserBadges"
-import { artistHref } from "@/lib/artists"
+import { friendlyError, isUuid } from "@/lib/api-error"
 import { formatJoinDate } from "@/lib/format-date"
 import { supabase, supabaseConfigured } from "@/lib/supabase"
+import { playlistDisplayName } from "@/lib/playlist-saves"
 
 interface PublicProfile {
   id: string
@@ -63,6 +64,9 @@ export function PublicProfilePage() {
 
   React.useEffect(() => {
     if (!supabase || !userId) return
+    // Malformed links never reach the uuid column; render() shows the
+    // not-found state for them directly.
+    if (!isUuid(userId)) return
     let cancelled = false
     void (async () => {
       const sb = supabase!
@@ -75,12 +79,12 @@ export function PublicProfilePage() {
         .maybeSingle()
       if (cancelled) return
       if (profileRes.error) {
-        setError(profileRes.error.message)
+        setError(friendlyError(profileRes.error, "Não foi possível carregar este perfil."))
         setLoading(false)
         return
       }
       if (!profileRes.data) {
-        setError("Este perfil não existe.")
+        setError("not-found")
         setLoading(false)
         return
       }
@@ -139,18 +143,61 @@ export function PublicProfilePage() {
     )
   }
 
-  if (loading) {
+  const invalidId = !isUuid(userId)
+
+  if (loading && !invalidId) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-3 pt-6 md:px-6">
-        <Loader2 className="text-muted-foreground mx-auto size-6 animate-spin" />
+      // The profile's own shape (banner, avatar, name, stats) instead of
+      // a lone spinner.
+      <div
+        aria-busy
+        aria-label="A carregar perfil"
+        className="mx-auto w-full max-w-3xl"
+      >
+        <div className="bg-muted h-32 w-full animate-pulse md:h-44 md:rounded-b-xl" />
+        <div className="flex flex-col gap-6 px-3 md:px-6">
+          <div className="-mt-10 flex items-end gap-3">
+            <div className="bg-muted border-background size-20 shrink-0 animate-pulse rounded-full border-4" />
+            <div className="flex flex-col gap-2 pb-1">
+              <div className="bg-muted h-6 w-40 animate-pulse rounded" />
+              <div className="bg-muted h-3.5 w-28 animate-pulse rounded" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-muted h-24 animate-pulse rounded-lg" />
+            <div className="bg-muted h-24 animate-pulse rounded-lg" />
+          </div>
+          <div className="bg-muted h-40 animate-pulse rounded-lg" />
+        </div>
       </div>
     )
   }
 
-  if (error || !profile) {
+  if (invalidId || error || !profile) {
     return (
       <div className="mx-auto w-full max-w-3xl px-3 pt-6 md:px-6">
-        <EmptyState variant="error" message={error ?? "Perfil não encontrado."} />
+        {!invalidId && error && error !== "not-found" ? (
+          <EmptyState
+            variant="error"
+            title="Não foi possível abrir o perfil"
+            message={error}
+          />
+        ) : (
+          <EmptyState
+            variant="empty"
+            icon={UserRoundX}
+            title="Não encontrámos este escuteiro"
+            message="O link pode estar errado ou o perfil já não existe."
+            action={
+              <Link
+                to="/"
+                className="text-primary text-sm font-medium underline underline-offset-4"
+              >
+                Voltar ao início
+              </Link>
+            }
+          />
+        )}
       </div>
     )
   }
@@ -197,35 +244,18 @@ export function PublicProfilePage() {
 
       <ListeningStats stats={listeningStats} />
 
-      <TopList
-        title="Top 5 músicas"
-        items={
-          topSongs?.map((song) => ({
-            id: song.id,
-            label: song.title,
-            count: song.playCount,
-          })) ?? null
-        }
-        emptyMessage="Ainda não há reproduções."
+      <ProfileTops
+        topSongs={topSongs}
+        topArtists={topArtists}
+        emptySongsMessage="Ainda não há reproduções."
+        emptyArtistsMessage="Ainda não há reproduções de artistas."
       />
 
-      <TopList
-        title="Top 5 artistas"
-        items={
-          topArtists?.map((artist) => ({
-            id: artist.name,
-            label: artist.name,
-            count: artist.playCount,
-            href: artistHref(artist.name),
-          })) ?? null
-        }
-        emptyMessage="Ainda não há reproduções de artistas."
-      />
 
       <section className="flex flex-col gap-2">
-        <h3 className="text-muted-foreground text-xs uppercase tracking-wider">
+        <h2 className="text-muted-foreground text-xs font-medium">
           Playlists públicas
-        </h3>
+        </h2>
         {playlists === null ? (
           <Loader2 className="text-muted-foreground size-4 animate-spin" />
         ) : playlists.length === 0 ? (
@@ -242,7 +272,7 @@ export function PublicProfilePage() {
                 >
                   <span className="text-foreground flex items-center gap-2 text-sm font-medium">
                     <ListMusic className="text-muted-foreground size-4" />
-                    {playlist.name}
+                    {playlistDisplayName(playlist.name)}
                   </span>
                   <span className="text-muted-foreground text-xs">
                     {playlist.song_count}{" "}

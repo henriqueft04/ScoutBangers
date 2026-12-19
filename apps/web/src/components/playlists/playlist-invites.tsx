@@ -50,7 +50,7 @@ export function PlaylistInvites({ onAccepted }: PlaylistInvitesProps) {
 
   return (
     <section className="flex flex-col gap-1">
-      <h3 className="text-muted-foreground px-3 text-xs font-semibold tracking-wide uppercase">
+      <h3 className="text-muted-foreground px-3 text-xs font-semibold">
         Convites
       </h3>
       {error ? <p className="text-destructive px-3 text-xs">{error}</p> : null}

@@ -191,6 +191,7 @@ export function HomePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-3 pt-3 pb-4 md:px-6 md:pt-4">
+      <h1 className="sr-only">Início</h1>
       <WrappedBanner />
 
       <div className="xl:hidden">
@@ -213,10 +214,10 @@ export function HomePage() {
                 onFocus={() => prefetch(value)}
                 onClick={() => choosePeriod(value)}
                 className={cn(
-                  "touch-manipulation rounded-full border px-3 py-1 text-xs uppercase tracking-wider transition-colors",
+                  "touch-target touch-manipulation rounded-full border px-3 py-1 text-xs font-medium transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.96]",
                   period === value
                     ? "bg-primary text-primary-foreground border-primary"
-                    : "text-muted-foreground hover:text-foreground border-primary hover:border-primary",
+                    : "text-muted-foreground hover:text-foreground border-border hover:border-primary/40",
                 )}
               >
                 {label}
@@ -224,7 +225,7 @@ export function HomePage() {
             ))}
           </div>
         </div>
-        <p className="text-muted-foreground text-xs uppercase tracking-wider">
+        <p className="text-muted-foreground text-sm">
           {PERIODS.find((p) => p.value === period)?.caption}
         </p>
       </header>
@@ -240,7 +241,7 @@ export function HomePage() {
             period === "new"
               ? "Ainda não há músicas no catálogo."
               : rpcError
-              ? `Não foi possível carregar o top: ${rpcError}`
+              ? "Não foi possível carregar o top. Tenta outra vez daqui a pouco."
               : !supabaseConfigured
               ? "A mostrar o catálogo. O top só fica ativo quando o Supabase estiver configurado."
               : period === "week"
@@ -286,7 +287,7 @@ export function HomePage() {
                   onClick={() =>
                     setLimit((v) => (v === 10 ? 15 : 20))
                   }
-                  className="text-muted-foreground hover:text-foreground rounded-full border border-red-300/60 px-3 py-1 text-xs uppercase tracking-wider transition-colors hover:border-red-300"
+                  className="text-muted-foreground hover:text-foreground border-border hover:border-primary/40 rounded-full border px-4 py-1.5 text-sm font-medium transition-[color,border-color,transform] duration-150 active:scale-[0.96]"
                 >
                   Mostrar mais
                 </button>
@@ -295,7 +296,7 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={() => setLimit((v) => (v === 20 ? 15 : 10))}
-                  className="text-muted-foreground hover:text-foreground rounded-full border border-red-300/60 px-3 py-1 text-xs uppercase tracking-wider transition-colors hover:border-red-300"
+                  className="text-muted-foreground hover:text-foreground border-border hover:border-primary/40 rounded-full border px-4 py-1.5 text-sm font-medium transition-[color,border-color,transform] duration-150 active:scale-[0.96]"
                 >
                   Mostrar menos
                 </button>

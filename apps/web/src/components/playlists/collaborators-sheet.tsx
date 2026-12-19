@@ -71,7 +71,7 @@ export function CollaboratorsSheet({
     }
   }, [open, isOwner, debounced])
 
-  if (!open) return null
+  // No early return: BottomSheet stays mounted to animate out.
 
   const taken = new Set(collaborators.map((c) => c.userId))
   const invitable = results.filter((p) => p.id !== userId && !taken.has(p.id))

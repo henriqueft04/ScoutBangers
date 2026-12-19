@@ -6,7 +6,8 @@ import { Button } from "@workspace/ui/components/button"
 import { BottomSheet } from "@/components/common/bottom-sheet"
 import { useAuth } from "@/hooks/useAuth"
 import { useFavorites } from "@/hooks/useFavorites"
-import { FAVORITES_PLAYLIST_NAME } from "@/lib/playlist-saves"
+import { friendlyError } from "@/lib/api-error"
+import { FAVORITES_PLAYLIST_NAME, playlistDisplayName } from "@/lib/playlist-saves"
 import { supabase } from "@/lib/supabase"
 
 interface PlaylistSummary {
@@ -20,6 +21,9 @@ interface AddToPlaylistDialogProps {
   open: boolean
   songId: string
   onClose: () => void
+  /** Opened by liking the song: the title confirms it was saved, and the
+   *  Favoritos row just below is the undo. */
+  justFavorited?: boolean
 }
 
 /**
@@ -33,6 +37,7 @@ export function AddToPlaylistDialog({
   open,
   songId,
   onClose,
+  justFavorited = false,
 }: AddToPlaylistDialogProps) {
   const { user } = useAuth()
   const { toggle: toggleFavorite, isFavorite } = useFavorites()
@@ -106,7 +111,7 @@ export function AddToPlaylistDialog({
     }
   }, [open, user, songId])
 
-  if (!open) return null
+  // No early return: BottomSheet stays mounted to animate out.
 
   // The Favorites check mirrors the shared store: the heart may have just
   // toggled it optimistically, before this dialog's fetch could see it.
@@ -155,7 +160,7 @@ export function AddToPlaylistDialog({
         .match({ playlist_id: playlistId, song_id: songId })
       setBusyId(null)
       if (error) {
-        setError(error.message)
+        setError(friendlyError(error, "Não foi possível tirar a música da playlist."))
         return
       }
     } else {
@@ -168,7 +173,7 @@ export function AddToPlaylistDialog({
       })
       setBusyId(null)
       if (error) {
-        setError(error.message)
+        setError(friendlyError(error, "Não foi possível adicionar a música à playlist."))
         return
       }
     }
@@ -226,7 +231,15 @@ export function AddToPlaylistDialog({
   }
 
   return (
-    <BottomSheet open={open} title="Guardar em" onClose={onClose}>
+    <BottomSheet
+      open={open}
+      title={
+        justFavorited && isFavorite(songId)
+          ? "Guardada em Favoritos"
+          : "Guardar em"
+      }
+      onClose={onClose}
+    >
 
         {error ? (
           <p className="text-destructive mb-2 text-xs">{error}</p>
@@ -314,9 +327,9 @@ export function AddToPlaylistDialog({
                       )
                     }
                     disabled={busyId === playlist.id}
-                    className="hover:bg-accent/40 flex w-full items-center justify-between rounded-md px-3 py-2.5 text-left transition-colors"
+                    className="hover:bg-accent/40 flex w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left transition-colors"
                   >
-                    <span className="text-foreground flex items-center gap-2 text-sm">
+                    <span className="text-foreground flex min-w-0 items-center gap-2 text-sm">
                       {playlist.isFavorites ? (
                         <Heart
                           className={
@@ -328,12 +341,14 @@ export function AddToPlaylistDialog({
                       ) : (
                         <ListPlus className="text-muted-foreground size-4" />
                       )}
-                      {playlist.name}
+                      <span className="truncate">
+                        {playlistDisplayName(playlist.name)}
+                      </span>
                     </span>
                     {busyId === playlist.id ? (
                       <Loader2 className="text-muted-foreground size-4 animate-spin" />
                     ) : playlist.alreadyContains ? (
-                      <span className="text-primary inline-flex items-center gap-1 text-xs">
+                      <span className="text-primary inline-flex shrink-0 items-center gap-1 text-xs">
                         <Check className="size-3.5" />
                         Adicionada
                       </span>
