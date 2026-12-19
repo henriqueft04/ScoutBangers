@@ -323,7 +323,7 @@ const PLAYLIST_STEPS: TourStep[] = [
     id: "playlists-new",
     target: '[data-tour-id="playlists-new"]',
     title: "Criar uma playlist",
-    body: "Cria uma nova playlist aqui. Também podes tocar no coração de uma música para a guardares numa playlist. Se ainda não tens nenhuma, criámos-te uma vazia para veres como funciona. Carrega em Seguinte para a abrires.",
+    body: "Cria uma nova playlist aqui. Para pôr uma música numa playlist, toca no coração e depois em \"Outra playlist\". Se ainda não tens nenhuma, criámos-te uma vazia para veres como funciona. Carrega em Seguinte para a abrires.",
     side: "bottom",
     onEnter: () => void ensureTourPlaylist(),
     nextRoute: () => {
@@ -472,7 +472,7 @@ export const MAIN_TOUR: TourStep[] = [
     id: "fullscreen-favorite",
     target: '[data-tour-id="player-favorite"]',
     title: "Favoritos",
-    body: "Toca no coração para a marcares como favorita; abre também a lista para a guardares noutras playlists.",
+    body: "Toca no coração para a guardares nos Favoritos. Para a pores noutra playlist, toca em \"Outra playlist\" no aviso que aparece.",
     side: "top",
   },
   {

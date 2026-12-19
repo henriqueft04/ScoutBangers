@@ -17,6 +17,7 @@ import { SignInDialog } from "@/components/auth/sign-in-dialog"
 import { SettingsSheet } from "@/components/profile/settings-sheet"
 import { useAuth } from "@/hooks/useAuth"
 import { useTheme } from "@/hooks/useTheme"
+import { toast } from "@/lib/toast"
 import { usePlayer } from "@/hooks/usePlayer"
 import { triggerDriveSync, useIsAdmin } from "@/lib/admin-sync"
 import { supabaseConfigured } from "@/lib/supabase"
@@ -42,10 +43,10 @@ export function Header({ className }: HeaderProps) {
       await reload()
     } catch (err) {
       console.error("[admin sync]", err)
-      alert(
-        err instanceof Error
-          ? `Sincronização falhou: ${err.message}`
-          : "Sincronização falhou."
+      toast(
+        "Não foi possível atualizar as músicas",
+        "A Drive não respondeu. Tenta outra vez daqui a pouco.",
+        { tone: "error" }
       )
     } finally {
       setSyncing(false)
@@ -97,11 +98,11 @@ export function Header({ className }: HeaderProps) {
               type="button"
               variant="ghost"
               size="icon"
-              aria-label="Sincronizar Drive (admin)"
-              title="Sincronizar Drive"
+              aria-label="Atualizar músicas (admin)"
+              title="Atualizar músicas"
               onClick={handleAdminSync}
               disabled={syncing || loading}
-              className="hidden size-9 touch-manipulation lg:inline-flex"
+              className="touch-target hidden size-9 touch-manipulation lg:inline-flex"
             >
               {syncing ? <Loader2 className="animate-spin" /> : <CloudDownload />}
             </Button>
@@ -123,7 +124,7 @@ export function Header({ className }: HeaderProps) {
             aria-label={theme === "dark" ? "Mudar para modo claro" : "Mudar para modo escuro"}
             title={theme === "dark" ? "Modo claro" : "Modo escuro"}
             onClick={toggleTheme}
-            className="size-9 touch-manipulation"
+            className="touch-target size-9 touch-manipulation"
           >
             {/* Shows the mode you'd switch to. */}
             {theme === "dark" ? <Sun /> : <Moon />}
@@ -135,7 +136,7 @@ export function Header({ className }: HeaderProps) {
             aria-label="Definições"
             title="Definições"
             onClick={() => setSettingsOpen(true)}
-            className="size-9 touch-manipulation"
+            className="touch-target size-9 touch-manipulation"
           >
             <Settings />
           </Button>

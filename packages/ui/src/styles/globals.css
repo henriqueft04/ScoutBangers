@@ -249,6 +249,14 @@
     --sidebar-ring: #e8857b;
 }
 
+/* The "Instalar" pill floats under the header on phones and tablets;
+   while it's there, the page starts below it instead of under it. */
+@media (width < 64rem) {
+  html[data-install-pill] main {
+    padding-top: 2.5rem;
+  }
+}
+
 /* Text and icons in the brand colour use the lighter ink in dark mode
    (7.2:1 on the background); fills keep the deeper --primary. */
 .dark .text-primary,

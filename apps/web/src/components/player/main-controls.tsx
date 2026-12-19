@@ -93,6 +93,7 @@ export function MainControls({
         variant="ghost"
         size="icon-sm"
         aria-label="Anterior"
+        title="Anterior (Shift+←)"
         onClick={prev}
         disabled={!hasCurrent}
         className={cn("touch-manipulation", skipButton)}
@@ -105,6 +106,7 @@ export function MainControls({
         variant="default"
         size="icon-lg"
         aria-label={isPlaying ? "Pausar" : "Reproduzir"}
+        title={isPlaying ? "Pausar (Espaço)" : "Reproduzir (Espaço)"}
         onClick={toggle}
         disabled={!hasSongs}
         className={cn("touch-manipulation rounded-full", playButton)}
@@ -121,6 +123,7 @@ export function MainControls({
         variant="ghost"
         size="icon-sm"
         aria-label="Seguinte"
+        title="Seguinte (Shift+→)"
         onClick={next}
         disabled={!hasCurrent}
         className={cn("touch-manipulation", skipButton)}

@@ -317,9 +317,12 @@ export function AdminPage() {
   }
 
   const [pendingReject, setPendingReject] = React.useState<Submission | null>(null)
+  const [rejectReason, setRejectReason] = React.useState("")
 
   const handleReject = async (id: string) => {
+    const reason = rejectReason.trim()
     setPendingReject(null)
+    setRejectReason("")
     setActionLoading(id)
     try {
       const { data: { session } } = await supabase!.auth.getSession()
@@ -328,8 +331,10 @@ export function AdminPage() {
       const res = await fetch(`/api/submissions/${id}/reject`, {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${session.access_token}`
-        }
+          "Authorization": `Bearer ${session.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ reason: reason || null }),
       })
 
       if (!res.ok) {
@@ -421,7 +426,9 @@ export function AdminPage() {
           <div
             role="tablist"
             aria-label="Secções do painel"
-            className="grid w-full grid-cols-4 gap-1 rounded-lg bg-muted/50 p-1 sm:w-auto sm:shrink-0"
+            // Scrolls sideways on a narrow phone instead of squeezing
+            // four equal columns until the badge overlaps its neighbour.
+            className="scrollbar-touch-hidden flex w-full gap-1 overflow-x-auto rounded-lg bg-muted/50 p-1 sm:w-auto sm:shrink-0"
           >
             {ADMIN_TABS.map(({ value, label }) => (
               <button
@@ -431,7 +438,7 @@ export function AdminPage() {
                 aria-selected={tab === value}
                 onClick={() => setTab(value)}
                 className={cn(
-                  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-2 text-[13px] font-medium transition-colors sm:px-4 sm:text-sm",
+                  "inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-[13px] font-medium transition-colors sm:px-4 sm:text-sm",
                   tab === value
                     ? "bg-background shadow-sm"
                     : "text-muted-foreground hover:text-foreground"
@@ -486,10 +493,33 @@ export function AdminPage() {
       <ConfirmDialog
         open={pendingReject !== null}
         title="Rejeitar submissão"
-        description={`Rejeitar "${pendingReject?.title ?? ""}"? Fica nos rejeitados durante 7 dias.`}
+        description={
+          <div className="flex flex-col gap-3">
+            <p>
+              Rejeitar "{pendingReject?.title ?? ""}"? Fica nos rejeitados
+              durante 7 dias.
+            </p>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-foreground text-xs font-medium">
+                Motivo (opcional, quem enviou vê-o)
+              </span>
+              <textarea
+                value={rejectReason}
+                onChange={(event) => setRejectReason(event.target.value)}
+                maxLength={300}
+                rows={2}
+                placeholder="Ex.: já existe na app, áudio com pouca qualidade…"
+                className="border-input bg-background text-foreground placeholder:text-muted-foreground focus-visible:ring-ring/40 w-full resize-none rounded-md border px-3 py-2 text-sm focus-visible:ring-3 focus-visible:outline-none"
+              />
+            </label>
+          </div>
+        }
         confirmLabel="Rejeitar"
         destructive
-        onCancel={() => setPendingReject(null)}
+        onCancel={() => {
+          setPendingReject(null)
+          setRejectReason("")
+        }}
         onConfirm={() => pendingReject && void handleReject(pendingReject.id)}
       />
 

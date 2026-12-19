@@ -13,12 +13,13 @@ import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { useArtworkTint } from "@/hooks/useArtworkTint"
-import { useLyrics } from "@/hooks/useLyrics"
+import { useChords, useLyrics } from "@/hooks/useLyrics"
 import { usePlayer } from "@/hooks/usePlayer"
 import { useTrackMetadata } from "@/hooks/useTrackMetadata"
 import {
   getLyricsLinkFor,
   lyricsLastUpdatedAt,
+  parseChordLine,
   refreshLyrics,
 } from "@/lib/lyrics"
 import { displayArtist, displayTitle } from "@/lib/song-display"
@@ -50,6 +51,109 @@ function formatRelative(timestamp: number): string {
   return `há ${d} d${d === 1 ? "ia" : "ias"}`
 }
 
+/**
+ * "Intro:", "Pré-Refrão:", "Capo:"… The Cancioneiro marks sections with a
+ * short label line; set apart from the sung words so it isn't read as one.
+ * Returns the label (without the colon) and what follows it on the line.
+ */
+const SECTION_LABEL_RE =
+  /^(\s*)((?:pré[- ]?)?(?:intro|refrão|capo|bridge|ponte|instrumental|outro|final|solo|coro|verso|estrofe(?: final)?|interlúdio)(?: \d)?)\s*:(.*)$/i
+
+/** After a label only chords or tab may follow: "Intro: Am - C - G",
+ *  "Capo: 4º", "intro: 9-11-12". */
+const LABEL_TAIL_TOKEN_RE =
+  /^(?:[A-G][#b]?(?:m|maj|min|sus|aug|dim)?\d{0,2}(?:sus[24]|add\d{1,2})?(?:\/[A-G][#b]?)?|(?:Do|Ré|Re|Mi|Fá|Fa|Sol|Lá|La|Si)[#b]?(?:m|-)?\d{0,2}|[\d\-–]+º?|[-–(),x×|/]+)$/
+
+function splitSectionLabel(
+  line: string
+): { indent: string; label: string; rest: string } | null {
+  const m = SECTION_LABEL_RE.exec(line)
+  if (!m) return null
+  const rest = m[3] ?? ""
+  const words = rest
+    .replace(/\uE000[0-9a-f]{6}[^\uE001]*\uE001/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+  if (!words.every((w) => LABEL_TAIL_TOKEN_RE.test(w))) return null
+  return { indent: m[1] ?? "", label: m[2]!, rest }
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="text-[0.62em] font-semibold tracking-[0.08em] text-white/65 uppercase">
+      {children}
+    </span>
+  )
+}
+
+const CHORDS_KEY = "scoutbangers:lyrics-chords"
+/**
+ * Chord colour: a soft gold that reads on every lyrics surface (the
+ * cover's tint or maroon, always dark enough for white text) and sits
+ * with the warm brand, instead of the Doc's cyan.
+ */
+const CHORD_INK = "#f6cf7e"
+
+function readChordsPref(): boolean {
+  try {
+    return localStorage.getItem(CHORDS_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Lyrics with chords, laid out like the Cancioneiro: each chord line
+ * over its lyric line, spacing kept exactly so chords stay over their
+ * syllables, chords in gold so they separate from the words at a glance. Lines never wrap, since a wrapped line would move
+ * its chords; a line too wide for the screen scrolls sideways instead.
+ */
+function ChordSheet({ text, inline }: { text: string; inline: boolean }) {
+  const stanzas = React.useMemo(() => text.split(/\n\s*\n/), [text])
+  return (
+    <div className="overflow-x-auto overscroll-x-contain">
+      <div
+        className={cn(
+          "mx-auto w-max text-left text-[15px] leading-snug font-medium md:text-base",
+          inline && "lg:w-full lg:max-w-6xl lg:columns-2 lg:gap-x-16"
+        )}
+      >
+        {stanzas.map((stanza, i) => (
+          <div key={i} className="mb-[1.4em] break-inside-avoid">
+            {stanza.split("\n").map((line, j) => {
+              const section = splitSectionLabel(line)
+              return (
+              <div key={j} className="min-h-[1lh] whitespace-pre">
+                {section ? (
+                  <>
+                    {section.indent}
+                    <SectionLabel>{section.label}</SectionLabel>{" "}
+                  </>
+                ) : null}
+                {parseChordLine(section ? section.rest.trimStart() : line).map((part, k) =>
+                  part.chord ? (
+                    <span
+                      key={k}
+                      className="font-semibold"
+                      style={{ color: CHORD_INK }}
+                    >
+                      {part.text}
+                    </span>
+                  ) : (
+                    <React.Fragment key={k}>{part.text}</React.Fragment>
+                  )
+                )}
+              </div>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Icon buttons on the coloured surface: white, with a soft dark wash. */
 const SURFACE_BUTTON =
   "text-white/85 hover:bg-white/10 hover:text-white focus-visible:ring-white/40"
@@ -75,6 +179,18 @@ export function LyricsPanel({
   const title = song ? displayTitle(song, meta) : null
   const artist = song ? displayArtist(song, meta) : null
   const lyrics = useLyrics(title ?? undefined)
+  const chordText = useChords(title ?? undefined)
+  const [chordsOn, setChordsOn] = React.useState(readChordsPref)
+  const showChords = chordsOn && Boolean(chordText)
+  const toggleChords = () => {
+    const next = !chordsOn
+    setChordsOn(next)
+    try {
+      localStorage.setItem(CHORDS_KEY, next ? "1" : "0")
+    } catch {
+      /* private mode: lasts this session */
+    }
+  }
   const stanzas = React.useMemo(
     () => (lyrics ? lyrics.trim().split(/\n\s*\n/) : []),
     [lyrics]
@@ -126,45 +242,52 @@ export function LyricsPanel({
             <p className="truncate text-xs text-white/70">{artist}</p>
           ) : null}
         </div>
+        {chordText ? (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={chordsOn}
+            onClick={toggleChords}
+            className="touch-target relative flex h-8 shrink-0 items-center gap-2 rounded-full bg-white/10 py-1 pr-1.5 pl-3 text-xs font-semibold text-white transition-colors hover:bg-white/15 focus-visible:ring-3 focus-visible:ring-white/40 focus-visible:outline-none"
+          >
+            Acordes
+            <span
+              aria-hidden
+              className={cn(
+                "relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-200",
+                chordsOn ? "bg-white" : "bg-white/25"
+              )}
+            >
+              <span
+                className={cn(
+                  "size-4 rounded-full shadow-sm transition-transform duration-200 ease-out",
+                  chordsOn
+                    ? "translate-x-[1.125rem] bg-[#c99a3e]"
+                    : "translate-x-0.5 bg-white"
+                )}
+              />
+            </span>
+          </button>
+        ) : null}
         {title && lyrics ? (
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="icon-sm"
             asChild
-            className={cn("gap-1.5", SURFACE_BUTTON)}
-            title="Abrir o Cancioneiro nesta música (com acordes)"
+            className={SURFACE_BUTTON}
+            title="Abrir no Cancioneiro"
           >
             <a
               href={getLyricsLinkFor(title)}
               target="_blank"
               rel="noopener noreferrer"
+              aria-label="Abrir esta música no Cancioneiro"
             >
-              <ExternalLink className="size-3.5" />
-              Ver acordes
+              <ExternalLink className="size-4" />
             </a>
           </Button>
         ) : null}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={handleRefresh}
-          disabled={refreshing}
-          aria-label={
-            updatedAt
-              ? `Atualizar letras (última vez ${formatRelative(updatedAt)})`
-              : "Atualizar letras"
-          }
-          title={
-            updatedAt
-              ? `Última atualização ${formatRelative(updatedAt)}`
-              : "Atualizar letras"
-          }
-          className={SURFACE_BUTTON}
-        >
-          <RefreshCw className={cn("size-4", refreshing && "animate-spin")} />
-        </Button>
         {/* On phones the sheet covers every control: pausing shouldn't
             mean closing the lyrics first. The desktop panel keeps the
             player bar in view, so it doesn't need one. */}
@@ -191,7 +314,9 @@ export function LyricsPanel({
           inline ? "px-6 py-8 md:px-10" : "px-6 pt-4 pb-12"
         )}
       >
-        {lyrics ? (
+        {showChords && chordText ? (
+          <ChordSheet text={chordText} inline={inline} />
+        ) : lyrics ? (
           // Phones: one column, shrunk to its longest line and centred.
           // From md up: as many ~24rem columns as fit, so a whole song
           // shows at once; stanzas never split across columns.
@@ -201,7 +326,27 @@ export function LyricsPanel({
                 key={i}
                 className="mb-[1em] break-inside-avoid whitespace-pre-line"
               >
-                {stanza}
+                {stanza.split("\n").map((line, j) => {
+                  const section = splitSectionLabel(line)
+                  return (
+                    <React.Fragment key={j}>
+                      {j > 0 ? "\n" : null}
+                      {section ? (
+                        <>
+                          <SectionLabel>{section.label}</SectionLabel>
+                          {section.rest.trim() ? (
+                            <span className="text-[0.62em] font-semibold text-white/65">
+                              {" "}
+                              {section.rest.trim()}
+                            </span>
+                          ) : null}
+                        </>
+                      ) : (
+                        line
+                      )}
+                    </React.Fragment>
+                  )
+                })}
               </p>
             ))}
           </div>
@@ -216,6 +361,26 @@ export function LyricsPanel({
                 ? "Se foi adicionada recentemente ao Cancioneiro, atualiza."
                 : "Toca uma música para veres a letra."}
             </p>
+            {song ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleRefresh}
+                disabled={refreshing}
+                title={
+                  updatedAt
+                    ? `Última atualização ${formatRelative(updatedAt)}`
+                    : undefined
+                }
+                className={cn("mt-2 gap-2", SURFACE_BUTTON)}
+              >
+                <RefreshCw
+                  className={cn("size-4", refreshing && "animate-spin")}
+                />
+                {refreshing ? "A atualizar…" : "Atualizar letras"}
+              </Button>
+            ) : null}
           </div>
         )}
       </div>

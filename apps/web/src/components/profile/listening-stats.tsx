@@ -29,10 +29,19 @@ export function ListeningStats({ stats }: ListeningStatsProps) {
         </div>
         <div className="flex items-end justify-around gap-2">
           {[
-            { value: days, label: "dias" },
-            { value: hours, label: "horas" },
+            { value: days, label: days === 1 ? "dia" : "dias" },
+            { value: hours, label: hours === 1 ? "hora" : "horas" },
             { value: minutes, label: "min" },
-          ].map(({ value, label }) => (
+          ]
+            // Leading zero units say nothing ("0 dias 19 horas"); a zero
+            // between two real ones stays so the reading is unambiguous.
+            .filter(
+              ({ value }, i, all) =>
+                value > 0 ||
+                all.slice(0, i).some((unit) => unit.value > 0) ||
+                i === all.length - 1
+            )
+            .map(({ value, label }) => (
             <div key={label} className="flex flex-col items-center gap-1">
               <span className="text-foreground text-2xl font-semibold tabular-nums leading-none">
                 {formatCount(value)}

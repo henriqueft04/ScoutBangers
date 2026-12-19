@@ -1,3 +1,4 @@
+import * as React from "react"
 import { Compass, Info, LogOut, X } from "lucide-react"
 import { Link } from "react-router-dom"
 
@@ -5,6 +6,7 @@ import { Button } from "@workspace/ui/components/button"
 
 import { ModalSheet } from "@/components/common/modal-sheet"
 import { AppPreferences } from "@/components/profile/app-preferences"
+import { ConfirmDialog } from "@/components/profile/confirm-dialog"
 import { PrivacySection } from "@/components/profile/privacy-section"
 import { StorageSection } from "@/components/profile/storage-section"
 import { useAuth } from "@/hooks/useAuth"
@@ -16,14 +18,15 @@ interface SettingsSheetProps {
 }
 
 /**
- * Everything on the profile that is a setting rather than who you are:
- * the tour, privacy, offline downloads, app preferences and signing
- * out. Keeping them here leaves the profile page about the listener.
+ * Everything on the profile that is a setting rather than who you are,
+ * most-used first: privacy, app preferences, offline downloads, the tour,
+ * and signing out. Keeping them here leaves the profile page about the listener.
  * Signing out sits last, away from where a thumb lands.
  */
 export function SettingsSheet({ open, onClose }: SettingsSheetProps) {
   const { start: startTour } = useTour()
   const { user, signOut } = useAuth()
+  const [confirmSignOut, setConfirmSignOut] = React.useState(false)
 
   return (
     <ModalSheet
@@ -48,6 +51,12 @@ export function SettingsSheet({ open, onClose }: SettingsSheetProps) {
         </Button>
       </header>
 
+      {user ? <PrivacySection /> : null}
+
+      <AppPreferences />
+
+      <StorageSection />
+
       <section className="border-border bg-card rounded-xl border p-4">
         <h3 className="text-muted-foreground mb-2 text-xs font-medium">
           Tutorial
@@ -64,6 +73,7 @@ export function SettingsSheet({ open, onClose }: SettingsSheetProps) {
           <Button
             type="button"
             size="sm"
+            variant="outline"
             onClick={() => {
               onClose()
               startTour("main")
@@ -75,12 +85,6 @@ export function SettingsSheet({ open, onClose }: SettingsSheetProps) {
           </Button>
         </div>
       </section>
-
-      {user ? <PrivacySection /> : null}
-
-      <StorageSection />
-
-      <AppPreferences />
 
       <Link
         to="/sobre"
@@ -95,16 +99,25 @@ export function SettingsSheet({ open, onClose }: SettingsSheetProps) {
         <Button
           type="button"
           variant="ghost"
-          onClick={() => {
-            onClose()
-            void signOut()
-          }}
+          onClick={() => setConfirmSignOut(true)}
           className="text-destructive hover:bg-destructive/10 hover:text-destructive justify-start"
         >
           <LogOut className="size-4" />
           Terminar sessão
         </Button>
       ) : null}
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Terminar sessão?"
+        description="As tuas playlists e estatísticas ficam guardadas. As músicas transferidas continuam neste dispositivo."
+        confirmLabel="Terminar sessão"
+        onConfirm={() => {
+          setConfirmSignOut(false)
+          onClose()
+          void signOut()
+        }}
+        onCancel={() => setConfirmSignOut(false)}
+      />
     </ModalSheet>
   )
 }

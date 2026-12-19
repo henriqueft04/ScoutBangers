@@ -122,7 +122,7 @@ export function PlayerBar({
             size="icon-sm"
             aria-label="Abrir leitor em ecrã inteiro"
             onClick={onExpand}
-            className="touch-manipulation"
+            className="touch-target touch-manipulation"
           >
             <ChevronUp />
           </Button>

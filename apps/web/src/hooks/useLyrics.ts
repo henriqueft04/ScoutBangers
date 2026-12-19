@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { getLyricsFor, subscribeToLyrics } from "@/lib/lyrics"
+import { getChordsFor, getLyricsFor, subscribeToLyrics } from "@/lib/lyrics"
 
 /**
  * Read the lyrics for a song by display title. Re-renders when the
@@ -14,6 +14,19 @@ export function useLyrics(title: string | undefined): string | undefined {
   )
   const getSnapshot = React.useCallback(
     () => (title ? getLyricsFor(title) : undefined),
+    [title]
+  )
+  return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}
+
+/** The song's lyrics with chords, or undefined if it has none. */
+export function useChords(title: string | undefined): string | undefined {
+  const subscribe = React.useCallback(
+    (callback: () => void) => subscribeToLyrics(callback),
+    []
+  )
+  const getSnapshot = React.useCallback(
+    () => (title ? getChordsFor(title) : undefined),
     [title]
   )
   return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)

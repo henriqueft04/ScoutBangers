@@ -9,6 +9,7 @@ import { KeyboardShortcuts } from "./keyboard-shortcuts"
 import { NewSongsBanner } from "@/components/library/new-songs-banner"
 import { InstallBubble } from "@/components/onboarding/install-bubble"
 import { InstallPrompt } from "@/components/onboarding/install-prompt"
+import { PrivacyPrompt } from "@/components/onboarding/privacy-prompt"
 import { FullscreenPlayer } from "@/components/player/fullscreen-player"
 import { Toaster } from "@/components/common/toaster"
 import { LyricsPanel } from "@/components/player/lyrics-panel"
@@ -83,7 +84,12 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <div className="bg-background text-foreground flex min-h-svh flex-col">
-      <div className="flex min-h-svh flex-1 flex-col lg:flex-row">
+      {/* Behind the fullscreen player the page is out of reach: no tab
+          stops, no screen-reader browsing into it. */}
+      <div
+        className="flex min-h-svh flex-1 flex-col lg:flex-row"
+        inert={fullscreen}
+      >
         <DesktopSidebar />
         <div className="flex min-w-0 flex-1 flex-col">
           {desktopPanel === "lyrics" ? (
@@ -102,7 +108,7 @@ export function AppShell({ children }: AppShellProps) {
         </div>
         <FriendsRail />
       </div>
-      <div className="sticky inset-x-0 bottom-0 z-20">
+      <div className="sticky inset-x-0 bottom-0 z-20" inert={fullscreen}>
         <PlayerBar
           onExpand={open}
           onOpenQueue={openQueue}
@@ -117,6 +123,7 @@ export function AppShell({ children }: AppShellProps) {
       />
       <InstallPrompt />
       <InstallBubble />
+      <PrivacyPrompt />
       <KeyboardShortcuts onOpenQueue={openQueue} />
       <Toaster />
     </div>

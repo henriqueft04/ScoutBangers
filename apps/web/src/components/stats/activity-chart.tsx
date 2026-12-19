@@ -12,7 +12,7 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 import type { DailyRow } from "@/hooks/useStats"
-import { formatCount } from "@/lib/format"
+import { formatCount, formatCompact } from "@/lib/format"
 
 interface ActivityChartProps {
   rows: DailyRow[] | null
@@ -109,7 +109,7 @@ export function ActivityChart({ rows, loading, className }: ActivityChartProps) 
             tickLine={false}
             axisLine={{ stroke: "var(--border)" }}
             width={45}
-            tickFormatter={(value) => value >= 1000 ? `${(value / 1000).toFixed(1)}k` : value}
+            tickFormatter={(value: number) => formatCompact(value)}
           />
           <Tooltip
             cursor={{ stroke: "var(--border)", strokeDasharray: "3 3" }}

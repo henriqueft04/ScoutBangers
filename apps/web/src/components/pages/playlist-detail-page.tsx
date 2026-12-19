@@ -6,9 +6,7 @@ import {
   Loader2,
   Lock,
   MoreVertical,
-  Pencil,
   Plus,
-  UserPlus,
 } from "lucide-react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 
@@ -101,7 +99,7 @@ function ChipButton({
     <button
       type="button"
       onClick={onClick}
-      className="bg-secondary text-secondary-foreground hover:bg-secondary/80 inline-flex min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition-colors"
+      className="bg-secondary text-secondary-foreground hover:bg-secondary/80 inline-flex w-full items-center justify-center gap-2 rounded-full px-3 py-2.5 text-sm font-semibold transition-colors sm:w-auto sm:self-start sm:px-5 [&_svg]:shrink-0"
     >
       {icon}
       {children}
@@ -271,7 +269,7 @@ export function PlaylistDetailPage() {
       .eq("id", playlist.id)
     if (error) {
       setPlaylist(original)
-      setError(friendlyError(error, "Não foi possível mudar a visibilidade."))
+      toast(friendlyError(error, "Não foi possível mudar a visibilidade."), undefined, { tone: "error" })
       return
     }
     setCached(
@@ -354,7 +352,7 @@ export function PlaylistDetailPage() {
           position: Math.floor(Date.now() / 1000),
         })
       if (insertError) {
-        setError(friendlyError(insertError, "Não foi possível adicionar a música."))
+        toast(friendlyError(insertError, "Não foi possível adicionar a música."), undefined, { tone: "error" })
         return
       }
     }
@@ -421,7 +419,7 @@ export function PlaylistDetailPage() {
       .update({ name })
       .eq("id", playlist.id)
     if (renameError) {
-      setError(friendlyError(renameError, "Não foi possível mudar o nome."))
+      toast(friendlyError(renameError, "Não foi possível mudar o nome."), undefined, { tone: "error" })
       return
     }
     setSongIds({ ...playlist, name })
@@ -446,7 +444,7 @@ export function PlaylistDetailPage() {
       .delete()
       .eq("id", playlist.id)
     if (deleteError) {
-      setError(friendlyError(deleteError, "Não foi possível apagar a playlist."))
+      toast(friendlyError(deleteError, "Não foi possível eliminar a playlist."), undefined, { tone: "error" })
       return
     }
     removeCached(playlistDetailCacheKey(playlist.id))
@@ -473,7 +471,7 @@ export function PlaylistDetailPage() {
     // actually confirmed — e.g. offline, this used to silently update the
     // UI as if it worked while the song stayed in the playlist server-side.
     if (deleteError) {
-      setError(friendlyError(deleteError, "Não foi possível remover a música."))
+      toast(friendlyError(deleteError, "Não foi possível remover a música."), undefined, { tone: "error" })
       return
     }
     const next = {
@@ -514,7 +512,7 @@ export function PlaylistDetailPage() {
             <>
               <button
                 type="button"
-                aria-label="Editar capa da playlist"
+                aria-label="Mudar a capa da playlist"
                 disabled={coverBusy}
                 onClick={() => coverInputRef.current?.click()}
                 className="bg-background/80 text-foreground hover:bg-background absolute right-3 bottom-3 inline-flex size-10 items-center justify-center rounded-full shadow-md backdrop-blur-sm transition-colors disabled:opacity-60"
@@ -650,22 +648,8 @@ export function PlaylistDetailPage() {
                 ownerId={playlist.owner_id}
                 isPublic={playlist.is_public}
               />
-              {/* Share and download live in ⋮ ("Mais opções"), so the
-                  toolbar keeps to saving, inviting and playing. */}
-              {canEdit && !isFavoritesList ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={
-                    playlist.is_owner ? "Convidar colaborador" : "Colaboradores"
-                  }
-                  onClick={() => setCollabOpen(true)}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  <UserPlus className="size-5" />
-                </Button>
-              ) : null}
+              {/* Everything else (share, rename, cover, visibility,
+                  collaborators, download) lives in ⋮ ("Mais opções"). */}
 
               <div className="relative">
                 <Button
@@ -692,43 +676,12 @@ export function PlaylistDetailPage() {
             </div>
 
             {canEdit ? (
-              <div className="flex items-center gap-2">
-                {canEdit ? (
-                  <>
-                    <ChipButton
-                      icon={<Plus className="size-4" />}
-                      onClick={() => setAddOpen(true)}
-                    >
-                      Adicionar
-                    </ChipButton>
-                    {!isFavoritesList ? (
-                      <ChipButton
-                        icon={<Pencil className="size-4" />}
-                        onClick={() => {
-                          setDraftName(playlist.name)
-                          setRenaming(true)
-                        }}
-                      >
-                        Renomear
-                      </ChipButton>
-                    ) : null}
-                    {playlist.is_owner && !isFavoritesList ? (
-                      <ChipButton
-                        icon={
-                          playlist.is_public ? (
-                            <Globe className="size-4" />
-                          ) : (
-                            <Lock className="size-4" />
-                          )
-                        }
-                        onClick={togglePublic}
-                      >
-                        {playlist.is_public ? "Pública" : "Privada"}
-                      </ChipButton>
-                    ) : null}
-                  </>
-                ) : null}
-              </div>
+              <ChipButton
+                icon={<Plus className="size-4" />}
+                onClick={() => setAddOpen(true)}
+              >
+                Adicionar músicas
+              </ChipButton>
             ) : null}
           </>
         ) : null}
@@ -947,7 +900,7 @@ export function PlaylistDetailPage() {
           if (!playlist || !userId) return
           const failure = await removeCollaborator(playlist.id, userId)
           if (failure) {
-            setError(failure)
+            toast(failure, undefined, { tone: "error" })
             return
           }
           removeCached(playlistDetailCacheKey(playlist.id))

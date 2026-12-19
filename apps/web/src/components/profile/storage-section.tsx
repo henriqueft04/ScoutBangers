@@ -11,6 +11,7 @@ import { evictAll, evictSong, originUsage } from "@/lib/audio-cache"
 import { formatBytes } from "@/lib/format"
 import { evictTrackMetadata } from "@/lib/track-metadata"
 
+import { ConfirmDialog } from "./confirm-dialog"
 import { DownloadedSongsModal } from "./downloaded-songs-modal"
 
 /**
@@ -45,6 +46,7 @@ export function StorageSection() {
   )
   const [evicting, setEvicting] = React.useState(false)
   const [viewOpen, setViewOpen] = React.useState(false)
+  const [confirmRemove, setConfirmRemove] = React.useState(false)
 
   // Origin storage usage isn't tracked by the shared hook (it's not
   // specific to "what's downloaded", just a diagnostic total) — refetch
@@ -69,6 +71,7 @@ export function StorageSection() {
   }, [songs, cachedIds])
 
   const removeAll = async () => {
+    setConfirmRemove(false)
     if (downloading) return
     setEvicting(true)
     await evictAll()
@@ -132,6 +135,7 @@ export function StorageSection() {
           type="button"
           onClick={requestStart}
           disabled={Boolean(downloading) || targets.length === 0}
+          variant="outline"
           className="gap-2"
         >
           {downloading ? (
@@ -159,7 +163,7 @@ export function StorageSection() {
           <Button
             type="button"
             variant="ghost"
-            onClick={removeAll}
+            onClick={() => setConfirmRemove(true)}
             disabled={Boolean(downloading) || evicting}
             className="text-muted-foreground hover:text-destructive gap-2"
           >
@@ -183,6 +187,15 @@ export function StorageSection() {
           await evictTrackMetadata(songId)
           await refresh()
         }}
+      />
+      <ConfirmDialog
+        open={confirmRemove}
+        title={`Remover ${cachedCount} ${cachedCount === 1 ? "música" : "músicas"} (${formatBytes(cachedBytes)})?`}
+        description="Deixam de tocar sem rede. Para as voltares a ter offline, vais precisar de as transferir outra vez."
+        confirmLabel="Remover"
+        destructive
+        onConfirm={() => void removeAll()}
+        onCancel={() => setConfirmRemove(false)}
       />
       <CellularDownloadDialog
         open={confirmingCellular}

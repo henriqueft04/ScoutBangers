@@ -114,7 +114,7 @@ export function AppPreferences() {
                 syncError ? "text-destructive" : "text-muted-foreground"
               )}
             >
-              {syncError ?? "Sincroniza a drive e vai buscar as faixas novas."}
+              {syncError ?? "Vai buscar as músicas aprovadas mais recentes."}
             </span>
           </span>
         </button>

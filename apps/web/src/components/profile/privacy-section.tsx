@@ -13,7 +13,7 @@ export function PrivacySection() {
   const [savingPrivacy, setSavingPrivacy] = React.useState(false)
   const [savingBadges, setSavingBadges] = React.useState(false)
 
-  const shareActivity = profile?.share_activity ?? true
+  const shareActivity = profile?.share_activity ?? false
   const showBadges = profile?.show_badges ?? true
   const hasAnyBadges =
     (badgeCounts?.gold ?? 0) +

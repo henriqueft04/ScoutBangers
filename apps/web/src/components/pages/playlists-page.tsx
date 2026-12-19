@@ -129,6 +129,12 @@ export function PlaylistsPage() {
   const [error, setError] = React.useState<string | null>(null)
   const [signInOpen, setSignInOpen] = React.useState(false)
   const [creating, setCreating] = React.useState(false)
+  const [createError, setCreateError] = React.useState<string | null>(null)
+  const closeCreate = () => {
+    setCreating(false)
+    setNewName("")
+    setCreateError(null)
+  }
   const [newName, setNewName] = React.useState("")
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = searchParams.get("tab") === "descobrir" ? "descobrir" : "minhas"
@@ -198,11 +204,11 @@ export function PlaylistsPage() {
       .from("playlists")
       .insert({ user_id: user.id, name: newName.trim(), is_public: false })
     if (error) {
-      setError(friendlyError(error, "Não foi possível criar a playlist."))
+      // Next to the field, not at the top of the list.
+      setCreateError(friendlyError(error, "Não foi possível criar a playlist."))
       return
     }
-    setNewName("")
-    setCreating(false)
+    closeCreate()
     void reload()
   }
 
@@ -245,7 +251,7 @@ export function PlaylistsPage() {
             type="button"
             size="sm"
             data-tour-id="playlists-new"
-            onClick={() => setCreating((open) => !open)}
+            onClick={() => (creating ? closeCreate() : setCreating(true))}
           >
             <Plus className="size-4" />
             Nova
@@ -262,30 +268,50 @@ export function PlaylistsPage() {
           {creating ? (
             <form
               onSubmit={handleCreate}
-              className="border-border bg-card flex items-center gap-2 rounded-md border p-2"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") closeCreate()
+              }}
+              className="border-border bg-card flex flex-col gap-2 rounded-md border p-3"
             >
-              <input
-                autoFocus
-                type="text"
-                placeholder="Nome da playlist"
-                value={newName}
-                onChange={(event) => setNewName(event.target.value)}
-                className="border-input bg-background focus-visible:ring-ring/40 flex-1 rounded-md border px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2"
-              />
-              <Button type="submit" size="sm" disabled={!newName.trim()}>
-                Criar
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setCreating(false)
-                  setNewName("")
-                }}
+              <label
+                htmlFor="new-playlist-name"
+                className="text-foreground text-sm font-medium"
               >
-                Cancelar
-              </Button>
+                Nome da nova playlist
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="new-playlist-name"
+                  autoFocus
+                  type="text"
+                  placeholder="Ex.: Para o acampamento"
+                  value={newName}
+                  maxLength={80}
+                  onChange={(event) => {
+                    setNewName(event.target.value)
+                    setCreateError(null)
+                  }}
+                  aria-invalid={Boolean(createError)}
+                  aria-describedby={createError ? "new-playlist-error" : undefined}
+                  className="border-input bg-background focus-visible:ring-ring/40 min-w-0 flex-1 rounded-md border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2"
+                />
+                <Button type="submit" size="sm" disabled={!newName.trim()}>
+                  Criar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={closeCreate}
+                >
+                  Cancelar
+                </Button>
+              </div>
+              {createError ? (
+                <p id="new-playlist-error" className="text-destructive text-xs">
+                  {createError}
+                </p>
+              ) : null}
             </form>
           ) : null}
 
@@ -334,21 +360,28 @@ export function PlaylistsPage() {
                       saveCount={playlist.is_public ? playlist.save_count : 0}
                       coverUrl={playlist.cover_url}
                       previewSongIds={playlist.preview_song_ids}
+                      kindLabel={
+                        playlist.is_collaborator
+                          ? "Colaborativa"
+                          : playlist.is_public
+                            ? "Pública"
+                            : "Privada"
+                      }
                       icon={
                         playlist.is_collaborator ? (
                           <Users
                             className="text-muted-foreground size-3.5 shrink-0"
-                            aria-label="Colaborativa"
+                            aria-hidden
                           />
                         ) : playlist.is_public ? (
                           <Globe
                             className="text-muted-foreground size-3.5 shrink-0"
-                            aria-label="Pública"
+                            aria-hidden
                           />
                         ) : (
                           <Lock
                             className="text-muted-foreground size-3.5 shrink-0"
-                            aria-label="Privada"
+                            aria-hidden
                           />
                         )
                       }

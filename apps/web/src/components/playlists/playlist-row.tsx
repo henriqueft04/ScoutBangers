@@ -1,5 +1,4 @@
 import * as React from "react"
-import { Bookmark } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { PlaylistThumb } from "@/components/playlists/playlist-thumb"
@@ -16,6 +15,8 @@ interface PlaylistRowProps {
   previewSongIds?: string[]
   /** Small icon next to the name (lock / globe / bookmark). */
   icon?: React.ReactNode
+  /** What the icon means, in words: "Pública", "Privada", "Colaborativa". */
+  kindLabel?: string
   /** Extra controls rendered after the link, e.g. a delete button. */
   action?: React.ReactNode
 }
@@ -30,8 +31,17 @@ export function PlaylistRow({
   coverUrl,
   previewSongIds,
   icon,
+  kindLabel,
   action,
 }: PlaylistRowProps) {
+  // Say it in words, not only glyphs: "de Ana · Pública · 7 guardaram".
+  const details = [
+    ownerName ? `de ${ownerName}` : null,
+    kindLabel ?? null,
+    saveCount
+      ? `${saveCount} ${saveCount === 1 ? "guardou" : "guardaram"}`
+      : null,
+  ].filter(Boolean)
   return (
     <div className="hover:bg-accent/40 flex items-center gap-2 rounded-md pr-1 transition-colors">
       <Link
@@ -49,23 +59,14 @@ export function PlaylistRow({
               {icon}
               <span className="truncate">{playlistDisplayName(name)}</span>
             </span>
-            {ownerName ? (
+            {details.length > 0 ? (
               <span className="text-muted-foreground truncate text-xs">
-                de {ownerName}
+                {details.join(" · ")}
               </span>
             ) : null}
           </span>
         </span>
-        <span className="text-muted-foreground flex shrink-0 items-center gap-3 text-xs">
-          {saveCount ? (
-            <span
-              className="inline-flex items-center gap-1"
-              aria-label={`${saveCount} guardadas`}
-            >
-              <Bookmark className="size-3" />
-              {saveCount}
-            </span>
-          ) : null}
+        <span className="text-muted-foreground flex shrink-0 items-center gap-3 text-xs tabular-nums">
           <span>
             {songCount} {songCount === 1 ? "música" : "músicas"}
           </span>

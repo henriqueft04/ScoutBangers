@@ -1,6 +1,16 @@
 import * as React from "react"
-import { useNavigate } from "react-router-dom"
-import { Upload, X, FileAudio, ImageIcon, Check, Loader2 } from "lucide-react"
+import { Link, useNavigate } from "react-router-dom"
+import {
+  AlertCircle,
+  ArrowLeft,
+  ChevronDown,
+  Upload,
+  X,
+  FileAudio,
+  ImageIcon,
+  Check,
+  Loader2,
+} from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -11,7 +21,119 @@ import { toCoverFile } from "@/lib/cover-file"
 import { formatBytes } from "@/lib/format"
 import { useAuth } from "@/hooks/useAuth"
 import { supabase } from "@/lib/supabase"
+import { ModalSheet } from "@/components/common/modal-sheet"
 import { PageTitle } from "@/components/common/page-title"
+import { relativeTime } from "@/lib/relative-time"
+
+/** Suggestions for the genre field; anything else can still be typed. */
+const GENRE_OPTIONS = [
+  "Escutista",
+  "Religiosa",
+  "Hino",
+  "Pop",
+  "Rock",
+  "Música popular portuguesa",
+  "Hip-hop",
+]
+
+interface MySubmission {
+  id: string
+  title: string
+  artist: string
+  status: string
+  created_at: string
+  reject_reason?: string | null
+}
+
+interface MySubmissionsState {
+  rows: MySubmission[] | null
+  refresh: () => void
+}
+
+/** The signed-in user's latest submissions and what happened to them. */
+function useMySubmissions(userId: string | null): MySubmissionsState {
+  const [rows, setRows] = React.useState<MySubmission[] | null>(null)
+  const [attempt, setAttempt] = React.useState(0)
+  React.useEffect(() => {
+    if (!userId || !supabase) return
+    let cancelled = false
+    const client = supabase
+    void (async () => {
+      const query = (columns: string) =>
+        client
+          .from("song_submissions")
+          .select(columns)
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(10)
+      let { data, error } = await query(
+        "id, title, artist, status, created_at, reject_reason"
+      )
+      // Before migration 0044 there's no reject_reason column.
+      if (error) ({ data, error } = await query("id, title, artist, status, created_at"))
+      if (cancelled || error) return
+      setRows((data ?? []) as unknown as MySubmission[])
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [userId, attempt])
+  const refresh = React.useCallback(() => setAttempt((n) => n + 1), [])
+  return { rows, refresh }
+}
+
+const STATUS_LABEL: Record<string, { text: string; className: string }> = {
+  pending: { text: "Em revisão", className: "bg-muted text-foreground" },
+  processing: { text: "A ser aprovada", className: "bg-muted text-foreground" },
+  approved: { text: "Aprovada", className: "bg-success/15 text-success" },
+  rejected: {
+    text: "Rejeitada",
+    className: "bg-destructive/10 text-destructive",
+  },
+}
+
+function MySubmissionsList({ state }: { state: MySubmissionsState }) {
+  if (!state.rows || state.rows.length === 0) return null
+  return (
+    <section className="mt-12 flex flex-col gap-3">
+      <h2 className="text-foreground text-lg font-semibold tracking-tight">
+        As tuas submissões
+      </h2>
+      <ul className="border-border divide-border divide-y rounded-lg border">
+        {state.rows.map((row) => {
+          const status = STATUS_LABEL[row.status] ?? STATUS_LABEL.pending!
+          return (
+            <li key={row.id} className="flex flex-col gap-1 px-4 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="text-foreground block truncate text-sm font-medium">
+                    {row.title}
+                  </span>
+                  <span className="text-muted-foreground block truncate text-xs">
+                    {row.artist} · {relativeTime(row.created_at)}
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium",
+                    status.className
+                  )}
+                >
+                  {status.text}
+                </span>
+              </div>
+              {row.status === "rejected" && row.reject_reason ? (
+                <p className="text-muted-foreground text-xs">
+                  Motivo: {row.reject_reason}
+                </p>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
 
 /**
  * Audio tags, link-preview crawlers and lock screens only reliably handle
@@ -89,6 +211,16 @@ export function SubmitPage() {
 
   const [feedback, setFeedback] = React.useState<{isOpen: boolean, isSuccess: boolean, title: string, message: string} | null>(null)
 
+  // Files already uploaded in an earlier attempt, so "Tentar de novo"
+  // after a failure doesn't send a 10 MB MP3 again. Keyed by the file
+  // object itself: picking another file starts over.
+  const uploadedRef = React.useRef<{
+    audio?: { file: File; path: string }
+    cover?: { file: File; path: string }
+  }>({})
+
+  const mySubmissions = useMySubmissions(session?.user.id ?? null)
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!session?.user.id) return
@@ -116,31 +248,45 @@ export function SubmitPage() {
     setIsSubmitting(true)
     const wakeLock = await requestWakeLock()
 
+    // Which step failed, for the error: "a capa não foi enviada".
+    let failedStep = "a música"
     try {
-      // 1. Upload audio
-      setStep(`A enviar áudio (${formatBytes(audioFile.size)})… 1/3`)
       const safeName = `${artist} - ${title}`.replace(/[^a-z0-9 _-]/gi, '').trim().replace(/\s+/g, '_')
-      
-      const audioExt = audioFile.name.split('.').pop()
-      const audioPath = `${session.user.id}/${Date.now()}_${safeName}.${audioExt}`
-      const { error: audioError } = await supabase!.storage
-        .from("submissions")
-        .upload(audioPath, audioFile)
-      
-      if (audioError) throw audioError
+      const done = uploadedRef.current
+
+      // 1. Upload audio (unless this file already went up)
+      let audioPath = done.audio?.file === audioFile ? done.audio.path : null
+      if (!audioPath) {
+        failedStep = "o áudio"
+        setStep(`A enviar áudio (${formatBytes(audioFile.size)})… 1/3`)
+        const audioExt = audioFile.name.split('.').pop()
+        const path = `${session.user.id}/${Date.now()}_${safeName}.${audioExt}`
+        const { error: audioError } = await supabase!.storage
+          .from("submissions")
+          .upload(path, audioFile)
+        if (audioError) throw audioError
+        audioPath = path
+        done.audio = { file: audioFile, path }
+      }
 
       // 2. Upload cover
-      setStep("A enviar capa… 2/3")
-      const cover = await normalizeCover(coverFile)
-      const coverExt = cover.name.split('.').pop()
-      const coverPath = `${session.user.id}/${Date.now()}_${safeName}_cover.${coverExt}`
-      const { error: coverError } = await supabase!.storage
-        .from("submissions")
-        .upload(coverPath, cover)
-
-      if (coverError) throw coverError
+      let coverPath = done.cover?.file === coverFile ? done.cover.path : null
+      if (!coverPath) {
+        failedStep = "a capa"
+        setStep("A enviar capa… 2/3")
+        const cover = await normalizeCover(coverFile)
+        const coverExt = cover.name.split('.').pop()
+        const path = `${session.user.id}/${Date.now()}_${safeName}_cover.${coverExt}`
+        const { error: coverError } = await supabase!.storage
+          .from("submissions")
+          .upload(path, cover)
+        if (coverError) throw coverError
+        coverPath = path
+        done.cover = { file: coverFile, path }
+      }
 
       // 3. Insert into song_submissions
+      failedStep = "o pedido"
       setStep("A guardar… 3/3")
       const { error: dbError } = await supabase!.from("song_submissions").insert({
         user_id: session.user.id,
@@ -155,11 +301,20 @@ export function SubmitPage() {
 
       if (dbError) throw dbError
 
-      // Done
-      setFeedback({ isOpen: true, isSuccess: true, title: "Submetida com sucesso!", message: "A tua música foi enviada e será analisada pela equipa." })
+      uploadedRef.current = {}
+      mySubmissions.refresh()
+      setFeedback({ isOpen: true, isSuccess: true, title: "Música enviada", message: "Um administrador vai ouvi-la. Vês o estado em \"As tuas submissões\", mais abaixo." })
     } catch (err) {
       console.error(err)
-      setFeedback({ isOpen: true, isSuccess: false, title: "Erro no envio", message: "Ocorreu um erro ao enviar a música. Tenta novamente." })
+      const offline = typeof navigator !== "undefined" && !navigator.onLine
+      setFeedback({
+        isOpen: true,
+        isSuccess: false,
+        title: `Não foi possível enviar ${failedStep}`,
+        message: offline
+          ? "Estás sem rede. Liga-te e tenta de novo: o que já foi enviado não volta a ser enviado."
+          : "Tenta de novo: o que já foi enviado não volta a ser enviado.",
+      })
     } finally {
       setIsSubmitting(false)
       setStep(null)
@@ -172,7 +327,20 @@ export function SubmitPage() {
       <div className="mx-auto w-full max-w-2xl">
         <div className="mb-8 flex items-center justify-between">
           <div>
-            <PageTitle>Submeter música</PageTitle>
+            <div className="flex items-center gap-2">
+              <Button
+                asChild
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground hover:text-foreground touch-target -ml-2"
+                aria-label="Voltar"
+              >
+                <Link to="/">
+                  <ArrowLeft />
+                </Link>
+              </Button>
+              <PageTitle>Submeter música</PageTitle>
+            </div>
             <p className="mt-2 text-sm text-muted-foreground">
               Adiciona uma nova música à plataforma. A música será analisada por um administrador antes de ficar disponível.
             </p>
@@ -192,82 +360,7 @@ export function SubmitPage() {
 
         <form onSubmit={handleSubmit} noValidate className="space-y-6">
           <fieldset disabled={!signedIn} className="space-y-6 disabled:opacity-60">
-          <div className="grid gap-6 sm:grid-cols-2">
-            <div className="space-y-2">
-              <label htmlFor="title" className="text-sm font-medium">
-                Título *
-              </label>
-              <Input
-                id="title"
-                value={title}
-                onChange={(e) => {
-                  setTitle(e.target.value)
-                  setFieldErrors((errors) => ({ ...errors, title: undefined }))
-                }}
-                placeholder="Ex: Em Família"
-                aria-invalid={Boolean(fieldErrors.title)}
-                aria-describedby={fieldErrors.title ? "title-error" : undefined}
-              />
-              <FieldError id="title-error" message={fieldErrors.title} />
-            </div>
-            
-            <div className="space-y-2">
-              <label htmlFor="artist" className="text-sm font-medium">
-                Artista *
-              </label>
-              <Input
-                id="artist"
-                value={artist}
-                onChange={(e) => {
-                  setArtist(e.target.value)
-                  setFieldErrors((errors) => ({ ...errors, artist: undefined }))
-                }}
-                placeholder="Ex: 680 Santão"
-                aria-invalid={Boolean(fieldErrors.artist)}
-                aria-describedby={fieldErrors.artist ? "artist-error" : undefined}
-              />
-              <FieldError id="artist-error" message={fieldErrors.artist} />
-            </div>
-          </div>
-
-          <div className="grid gap-6 sm:grid-cols-3">
-            <div className="space-y-2">
-              <label htmlFor="album" className="text-sm font-medium">
-                Álbum
-              </label>
-              <Input
-                id="album"
-                value={album}
-                onChange={(e) => setAlbum(e.target.value)}
-                placeholder="Opcional"
-              />
-            </div>
-            <div className="space-y-2">
-              <label htmlFor="year" className="text-sm font-medium">
-                Ano
-              </label>
-              <Input
-                id="year"
-                type="number"
-                value={year}
-                onChange={(e) => setYear(e.target.value)}
-                placeholder="Opcional"
-              />
-            </div>
-            <div className="space-y-2">
-              <label htmlFor="genre" className="text-sm font-medium">
-                Género
-              </label>
-              <Input
-                id="genre"
-                value={genre}
-                onChange={(e) => setGenre(e.target.value)}
-                placeholder="Opcional"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-4 pt-4">
+          <div className="space-y-4">
             <div className="flex flex-col gap-2">
               <label htmlFor="audio-pick" className="text-sm font-medium">Ficheiro de áudio (.mp3) *</label>
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -347,6 +440,95 @@ export function SubmitPage() {
             </div>
           </div>
 
+          <div className="grid gap-6 sm:grid-cols-2">
+            <div className="space-y-2">
+              <label htmlFor="title" className="text-sm font-medium">
+                Título *
+              </label>
+              <Input
+                id="title"
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value)
+                  setFieldErrors((errors) => ({ ...errors, title: undefined }))
+                }}
+                placeholder="Ex: Em Família"
+                aria-invalid={Boolean(fieldErrors.title)}
+                aria-describedby={fieldErrors.title ? "title-error" : undefined}
+              />
+              <FieldError id="title-error" message={fieldErrors.title} />
+            </div>
+            
+            <div className="space-y-2">
+              <label htmlFor="artist" className="text-sm font-medium">
+                Artista *
+              </label>
+              <Input
+                id="artist"
+                value={artist}
+                onChange={(e) => {
+                  setArtist(e.target.value)
+                  setFieldErrors((errors) => ({ ...errors, artist: undefined }))
+                }}
+                placeholder="Ex: 680 Santão"
+                aria-invalid={Boolean(fieldErrors.artist)}
+                aria-describedby={fieldErrors.artist ? "artist-error" : undefined}
+              />
+              <FieldError id="artist-error" message={fieldErrors.artist} />
+            </div>
+          </div>
+
+          {/* Optional, so out of the way until wanted. */}
+          <details className="group border-border rounded-lg border px-4 py-3 [&[open]]:pb-5">
+            <summary className="text-foreground flex cursor-pointer list-none items-center justify-between text-sm font-medium [&::-webkit-details-marker]:hidden">
+              Mais detalhes (opcional)
+              <ChevronDown className="text-muted-foreground size-4 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-4">
+          <div className="grid gap-6 sm:grid-cols-3">
+            <div className="space-y-2">
+              <label htmlFor="album" className="text-sm font-medium">
+                Álbum
+              </label>
+              <Input
+                id="album"
+                value={album}
+                onChange={(e) => setAlbum(e.target.value)}
+                placeholder="Opcional"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="year" className="text-sm font-medium">
+                Ano
+              </label>
+              <Input
+                id="year"
+                type="number"
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+                placeholder="Ex.: 2024"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="genre" className="text-sm font-medium">
+                Género
+              </label>
+              <Input
+                id="genre"
+                list="genre-options"
+                value={genre}
+                onChange={(e) => setGenre(e.target.value)}
+                placeholder="Escolhe ou escreve"
+              />
+              <datalist id="genre-options">
+                {GENRE_OPTIONS.map((option) => (
+                  <option key={option} value={option} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+            </div>
+          </details>
           {coverToCrop ? (
             <ImageCropper
               file={coverToCrop}
@@ -385,28 +567,72 @@ export function SubmitPage() {
           </div>
           </fieldset>
         </form>
+        {signedIn ? <MySubmissionsList state={mySubmissions} /> : null}
         <SignInDialog open={signInOpen} onClose={() => setSignInOpen(false)} />
       </div>
 
-      {feedback && feedback.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm bg-card rounded-xl shadow-lg border border-border overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="p-6 text-center flex flex-col items-center">
-              <div className={cn("size-12 rounded-full flex items-center justify-center mb-4", feedback.isSuccess ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>
-                {feedback.isSuccess ? <Check className="size-6" /> : <X className="size-6" />}
-              </div>
-              <h2 className="text-xl font-bold mb-2">{feedback.title}</h2>
-              <p className="text-muted-foreground text-sm mb-6">{feedback.message}</p>
-              <Button onClick={() => {
-                setFeedback(null)
-                if (feedback.isSuccess) navigate("/", { replace: true })
-              }} className="w-full" variant={feedback.isSuccess ? "default" : "destructive"}>
-                Entendido
-              </Button>
+      <ModalSheet
+        open={Boolean(feedback?.isOpen)}
+        onClose={() => setFeedback(null)}
+        ariaLabel={feedback?.title ?? "Resultado"}
+        className="max-w-sm p-6"
+        style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
+      >
+        {feedback ? (
+          <div className="flex flex-col items-center text-center">
+            <div
+              className={cn(
+                "mb-4 flex size-12 items-center justify-center rounded-full",
+                feedback.isSuccess
+                  ? "bg-success/10 text-success"
+                  : "bg-destructive/10 text-destructive"
+              )}
+            >
+              {feedback.isSuccess ? (
+                <Check className="size-6" />
+              ) : (
+                <AlertCircle className="size-6" />
+              )}
             </div>
+            <h2 className="mb-2 text-lg font-semibold tracking-tight">
+              {feedback.title}
+            </h2>
+            <p className="text-muted-foreground mb-6 text-sm text-pretty">
+              {feedback.message}
+            </p>
+            {feedback.isSuccess ? (
+              <Button
+                className="w-full"
+                onClick={() => {
+                  setFeedback(null)
+                  navigate("/", { replace: true })
+                }}
+              >
+                Voltar ao início
+              </Button>
+            ) : (
+              <div className="flex w-full flex-col gap-2">
+                <Button
+                  className="w-full"
+                  onClick={(event) => {
+                    setFeedback(null)
+                    void handleSubmit(event as unknown as React.FormEvent)
+                  }}
+                >
+                  Tentar de novo
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="w-full"
+                  onClick={() => setFeedback(null)}
+                >
+                  Fechar
+                </Button>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        ) : null}
+      </ModalSheet>
     </div>
   )
 }

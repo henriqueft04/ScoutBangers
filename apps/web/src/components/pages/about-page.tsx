@@ -55,6 +55,8 @@ export function AboutPage() {
         </p>
       </section>
 
+      {/* The accordion triggers are h3s; this keeps the outline h1 → h2 → h3. */}
+      <h2 className="sr-only">Guia</h2>
       <Accordion
         type="single"
         collapsible
@@ -96,11 +98,12 @@ export function AboutPage() {
                 <strong className="text-foreground">Letras:</strong> abre uma
                 música no leitor inteiro e toca em "Letra" para veres a letra
                 vinda diretamente do Cancioneiro. As letras atualizam-se
-                sozinhas quando o documento é editado. Se precisares dos
-                acordes, há um botão "Ver acordes" que abre o Cancioneiro com os acordes.
+                sozinhas quando o documento é editado. Para tocar, liga
+                "Acordes" no topo da letra e os acordes aparecem por cima
+                das palavras, como no Cancioneiro.
               </li>
               <li>
-                <strong className="text-foreground">Jam - ouvir em grupo:</strong>{" "}
+                <strong className="text-foreground">Ouvir juntos (jam):</strong>{" "}
                 toca no ícone das pessoas no leitor para criar uma jam e
                 partilha o link. Quem entrar ouve a mesma música, ao mesmo
                 tempo, e qualquer pessoa pode pausar, saltar ou mudar de
@@ -110,7 +113,7 @@ export function AboutPage() {
               <li>
                 <strong className="text-foreground">Submeter músicas:</strong>{" "}
                 tens uma música que falta? Com a sessão iniciada, usa o botão
-                "+" no topo para a enviar com capa e dados. Um administrador revê-a e, depois de
+                "Submeter" (a seta para cima) no topo para a enviar com capa e dados. Um administrador revê-a e, depois de
                 aprovada, aparece na app para toda a gente.
               </li>
               <li>
@@ -255,7 +258,8 @@ export function AboutPage() {
                 <strong className="text-foreground">Atalhos no computador.</strong>{" "}
                 Espaço para tocar ou pausar, ←/→ para andar 5 segundos,
                 Shift+←/→ para a anterior ou a seguinte, L para guardar nos
-                Favoritos, Q para abrir a fila e / para pesquisar.
+                Favoritos, Q para abrir a fila e / para pesquisar. Carrega em ? para
+                veres a lista.
               </li>
               <li>
                 <strong className="text-foreground">Atualiza o catálogo.</strong>{" "}

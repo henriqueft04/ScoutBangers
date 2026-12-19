@@ -191,7 +191,7 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
             icon={<CirclePlus className="size-6" />}
             onClick={run(props.onAddSongs)}
           >
-            Adicionar a esta playlist
+            Adicionar músicas
           </MenuItem>
         ) : null}
         {canEdit && !isFavorites ? (
@@ -199,7 +199,7 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
             icon={<Pencil className="size-6" />}
             onClick={run(props.onRename)}
           >
-            Editar nome
+            Mudar o nome
           </MenuItem>
         ) : null}
         {canEdit ? (
@@ -208,7 +208,7 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
             disabled={props.coverBusy}
             onClick={run(props.onChangeCover)}
           >
-            Editar capa
+            Mudar a capa
           </MenuItem>
         ) : null}
         {canEdit && playlist.cover_url ? (

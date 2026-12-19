@@ -3,7 +3,19 @@
  * Call `toast()` from anywhere; <Toaster /> (mounted once in the app
  * shell) renders it.
  */
-export interface ToastMessage {
+export interface ToastAction {
+  label: string
+  onClick: () => void
+}
+
+export interface ToastOptions {
+  /** One button in the toast, e.g. "Desfazer". Keeps it up longer. */
+  action?: ToastAction
+  /** "error" swaps the check for a warning mark. */
+  tone?: "success" | "error"
+}
+
+export interface ToastMessage extends ToastOptions {
   id: number
   title: string
   description?: string
@@ -17,19 +29,30 @@ let timer: ReturnType<typeof setTimeout> | null = null
 const listeners = new Set<Listener>()
 
 const DURATION_MS = 2200
+/** Long enough to read the toast and reach its button. */
+const ACTION_DURATION_MS = 5000
 
 function emit() {
   for (const l of listeners) l(current)
 }
 
-export function toast(title: string, description?: string) {
-  current = { id: nextId++, title, description }
+export function toast(
+  title: string,
+  description?: string,
+  options: ToastOptions = {}
+) {
+  current = { id: nextId++, title, description, ...options }
   emit()
   if (timer) clearTimeout(timer)
-  timer = setTimeout(dismissToast, DURATION_MS)
+  timer = setTimeout(
+    dismissToast,
+    options.action || options.tone === "error"
+      ? ACTION_DURATION_MS
+      : DURATION_MS
+  )
 }
 
-function dismissToast() {
+export function dismissToast() {
   if (timer) clearTimeout(timer)
   timer = null
   current = null

@@ -4,6 +4,7 @@ import { useAlbums } from "@/hooks/useAlbums"
 import { useFilteredSongs } from "@/hooks/useFilteredSongs"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
 import { usePlayFromList } from "@/hooks/usePlayFromList"
+import { formatCount } from "@/lib/format"
 import { usePlayer } from "@/hooks/usePlayer"
 
 import { OneTimeHint } from "@/components/common/one-time-hint"
@@ -56,7 +57,7 @@ export function Library() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-3 pt-3 pb-4 md:px-6 md:pt-4">
       <PageTitle
-        meta={songs.length > 0 ? `${songs.length.toLocaleString("pt-PT")} músicas` : null}
+        meta={songs.length > 0 ? `${formatCount(songs.length)} músicas` : null}
       >
         Músicas
       </PageTitle>
@@ -94,7 +95,7 @@ export function Library() {
               ? `Nenhuma música corresponde a "${search}".`
               : album
                 ? "Nenhuma música neste álbum."
-                : "Mete uns MP3 na pasta da Drive e atualiza."
+                : "Quando alguém submeter uma música, aparece aqui."
           }
           action={
             search || album ? (

@@ -16,11 +16,12 @@
 // Bump the version when the payload shape changes (chord stripping,
 // paragraph spacing, entity decoding, anchors, etc.) so existing
 // clients abandon their old cached payload and refetch fresh.
-const STORAGE_KEY = "scoutbangers:lyrics-cache-v4"
+const STORAGE_KEY = "scoutbangers:lyrics-cache-v5"
 const LEGACY_STORAGE_KEYS = [
   "scoutbangers:lyrics-cache-v1",
   "scoutbangers:lyrics-cache-v2",
   "scoutbangers:lyrics-cache-v3",
+  "scoutbangers:lyrics-cache-v4",
 ]
 /** How often to ask the server whether the Doc has been edited. */
 const CHECK_EVERY_MS = 3 * 60 * 60 * 1000
@@ -34,6 +35,12 @@ const MISS_RETRY_MS = 5 * 60 * 1000
 interface LyricsPayload {
   modifiedTime: string | null
   songs: Record<string, string>
+  /**
+   * The same songs with chords, for songs that have them. Chord runs are
+   * wrapped as U+E000 + 6-hex Doc colour + text + U+E001 (see
+   * functions/api/_lib/lyrics-parse.ts); parse with parseChordLine.
+   */
+  chords?: Record<string, string>
   /** Map of normalized title → in-doc anchor id for deep-linking. */
   anchors: Record<string, string>
   /** Direct URL of the Cancioneiro Doc, without an anchor. */
@@ -279,6 +286,39 @@ export function getLyricsFor(title: string): string | undefined {
     })
   }
   return hit
+}
+
+/**
+ * The song's lyrics with chords, from the same cache as getLyricsFor
+ * (which keeps it fresh). Undefined when the song has no chords.
+ */
+export function getChordsFor(title: string): string | undefined {
+  if (!title) return undefined
+  const cache = readCache()
+  if (!cache?.chords) return undefined
+  const key = fuzzyMatchKey(title, cache.songs)
+  return key ? cache.chords[key] : undefined
+}
+
+export interface ChordSegment {
+  text: string
+  /** The chord's colour in the Cancioneiro, e.g. "#0ba6b8"; null for lyrics. */
+  chord: string | null
+}
+
+/** One line of chord text split into lyric and chord runs. */
+export function parseChordLine(line: string): ChordSegment[] {
+  const out: ChordSegment[] = []
+  const re = /\uE000([0-9a-f]{6})([^\uE001]*)\uE001/g
+  let last = 0
+  let m: RegExpExecArray | null
+  while ((m = re.exec(line)) !== null) {
+    if (m.index > last) out.push({ text: line.slice(last, m.index), chord: null })
+    out.push({ text: m[2]!, chord: `#${m[1]}` })
+    last = m.index + m[0].length
+  }
+  if (last < line.length) out.push({ text: line.slice(last), chord: null })
+  return out
 }
 
 /**

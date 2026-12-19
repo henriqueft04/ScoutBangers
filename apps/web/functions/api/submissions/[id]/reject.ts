@@ -22,17 +22,32 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env, params }
   const jwt = await verifyJwt(token, env)
   if (!jwt.ok) return json({ error: "Invalid token" }, 401)
 
+  // Optional reason for the submitter, from a JSON body { reason }.
+  let reason: string | null = null
+  try {
+    const body = (await request.json()) as { reason?: unknown }
+    if (typeof body.reason === "string" && body.reason.trim()) {
+      reason = body.reason.trim().slice(0, 300)
+    }
+  } catch {
+    /* no body: no reason */
+  }
+
   const supabaseUrl = env.VITE_SUPABASE_URL
-  const updateReq = await fetch(`${supabaseUrl}/rest/v1/song_submissions?id=eq.${submissionId}&status=eq.pending`, {
-    method: "PATCH",
-    headers: {
-      "apikey": env.VITE_SUPABASE_ANON_KEY,
-      "Authorization": `Bearer ${token}`,
-      "Content-Type": "application/json",
-      "Prefer": "return=representation"
-    },
-    body: JSON.stringify({ status: "rejected" })
-  })
+  const patch = (fields: Record<string, unknown>) =>
+    fetch(`${supabaseUrl}/rest/v1/song_submissions?id=eq.${submissionId}&status=eq.pending`, {
+      method: "PATCH",
+      headers: {
+        "apikey": env.VITE_SUPABASE_ANON_KEY,
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "Prefer": "return=representation"
+      },
+      body: JSON.stringify(fields)
+    })
+  let updateReq = await patch({ status: "rejected", reject_reason: reason })
+  // Before migration 0044 there's no reject_reason column: reject anyway.
+  if (!updateReq.ok) updateReq = await patch({ status: "rejected" })
   if (!updateReq.ok) return json({ error: "Failed to reject submission" }, 500)
   const rejected = await updateReq.json() as any[]
   if (!rejected || rejected.length === 0) return json({ error: "Submission not found, unauthorized, or not pending" }, 404)

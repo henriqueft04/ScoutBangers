@@ -71,6 +71,18 @@ export function InstallBubble() {
     setCompact(true)
   }
 
+  // While the pill shows, <main> leaves its row free (globals.css,
+  // html[data-install-pill]) so it never sits on a title or back link.
+  const pillShown = compact && !installed
+  React.useEffect(() => {
+    const root = document.documentElement
+    if (pillShown) root.dataset.installPill = ""
+    else delete root.dataset.installPill
+    return () => {
+      delete root.dataset.installPill
+    }
+  }, [pillShown])
+
   if (installed) return null
 
   // With reduced motion the two just cross-fade instead of flying.

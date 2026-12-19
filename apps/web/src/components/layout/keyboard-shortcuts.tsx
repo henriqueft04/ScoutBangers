@@ -1,6 +1,7 @@
 import * as React from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 
+import { ModalSheet } from "@/components/common/modal-sheet"
 import { useFavorites } from "@/hooks/useFavorites"
 import { usePlayer } from "@/hooks/usePlayer"
 import { usePlayerProgress } from "@/hooks/usePlayerProgress"
@@ -10,6 +11,24 @@ const SEEK_STEP_S = 5
 const SEARCH_SELECTOR = 'input[aria-label="Pesquisar músicas"]'
 const OTHER_MODAL = '[aria-modal="true"]:not([aria-label="A reproduzir agora"])'
 
+/** Listed by "?"; keep in step with the switch below. */
+const SHORTCUTS: { keys: string[]; action: string }[] = [
+  { keys: ["Espaço"], action: "Reproduzir ou pausar" },
+  { keys: ["←", "→"], action: "Recuar ou avançar 5 segundos" },
+  { keys: ["Shift", "←", "→"], action: "Música anterior ou seguinte" },
+  { keys: ["L"], action: "Guardar nos Favoritos" },
+  { keys: ["Q"], action: "Abrir a fila" },
+  { keys: ["/"], action: "Pesquisar músicas" },
+  { keys: ["?"], action: "Mostrar estes atalhos" },
+]
+
+function Key({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="border-border bg-muted text-foreground inline-flex h-6 min-w-6 items-center justify-center rounded border px-1.5 font-sans text-xs font-medium">
+      {children}
+    </kbd>
+  )
+}
 interface KeyboardShortcutsProps {
   onOpenQueue: () => void
 }
@@ -36,8 +55,8 @@ function isOwnedByFocus(event: KeyboardEvent): boolean {
 /**
  * Desktop keyboard shortcuts, the ones music apps share:
  *   Space play/pause · ←/→ seek 5 s · Shift+←/→ previous/next
- *   L like · Q queue · / search
- * Renders nothing; it's its own component so the progress updates it
+ *   L like · Q queue · / search · ? this list
+ * Renders only the "?" list; it's its own component so the progress updates it
  * needs (≈4 Hz) re-render only this, not the app shell. Ignored while a
  * modal is open: those own the keyboard.
  */
@@ -47,6 +66,7 @@ export function KeyboardShortcuts({ onOpenQueue }: KeyboardShortcutsProps) {
   const favorites = useFavorites()
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const [helpOpen, setHelpOpen] = React.useState(false)
 
   // Read inside the listener through a ref, so it isn't re-attached on
   // every progress tick.
@@ -96,6 +116,11 @@ export function KeyboardShortcuts({ onOpenQueue }: KeyboardShortcutsProps) {
       const song = s.currentIndex !== null ? s.songs[s.currentIndex] : undefined
 
       switch (event.key) {
+        case "?":
+          event.preventDefault()
+          // setState is stable, so the listener can hold it directly.
+          setHelpOpen(true)
+          return
         case " ":
           event.preventDefault()
           s.toggle()
@@ -148,5 +173,28 @@ export function KeyboardShortcuts({ onOpenQueue }: KeyboardShortcutsProps) {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
-  return null
+  return (
+    <ModalSheet
+      open={helpOpen}
+      onClose={() => setHelpOpen(false)}
+      ariaLabel="Atalhos de teclado"
+      className="max-w-sm p-6"
+    >
+      <h2 className="text-foreground text-lg font-semibold tracking-tight">
+        Atalhos de teclado
+      </h2>
+      <dl className="mt-4 flex flex-col gap-2.5 text-sm">
+        {SHORTCUTS.map(({ keys, action }) => (
+          <div key={action} className="flex items-center justify-between gap-4">
+            <dt className="text-muted-foreground">{action}</dt>
+            <dd className="flex shrink-0 items-center gap-1">
+              {keys.map((key) => (
+                <Key key={key}>{key}</Key>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </ModalSheet>
+  )
 }

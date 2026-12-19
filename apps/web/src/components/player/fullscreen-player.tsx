@@ -21,6 +21,8 @@ import { useArtworkTint } from "@/hooks/useArtworkTint"
 import { useLyrics } from "@/hooks/useLyrics"
 import { useShareLink } from "@/hooks/useShareLink"
 import { useTrackMetadata } from "@/hooks/useTrackMetadata"
+import { useConnect } from "@/hooks/useConnect"
+import { useJam } from "@/hooks/useJam"
 import { usePlayer } from "@/hooks/usePlayer"
 import { artistHref } from "@/lib/artists"
 import { canShareImage, shareImage } from "@/lib/share"
@@ -61,6 +63,11 @@ interface FullscreenPlayerProps {
  */
 export function FullscreenPlayer({ open, onClose, initialPanel = null }: FullscreenPlayerProps) {
   const { songs, currentIndex, next, prev } = usePlayer()
+  const { outputElsewhere } = useConnect()
+  const jam = useJam()
+  // On a phone the hardware buttons set this device's volume; the
+  // slider only earns its row when it reaches another device.
+  const remoteVolume = outputElsewhere || jam.status !== "idle"
   const navigate = useNavigate()
   const song = currentIndex !== null ? songs[currentIndex] : undefined
   const meta = useTrackMetadata(song?.id, Boolean(song), song?.modifiedTime)
@@ -502,7 +509,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
         <JamStatus />
         {song ? (
           <div className="flex items-center gap-1">
-            <DownloadButton key={song.id} song={song} />
+            <DownloadButton key={song.id} song={song} showLabel />
           </div>
         ) : (
           <span className="size-10" aria-hidden />
@@ -583,10 +590,9 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
           <div data-tour-id="fullscreen-controls-wrap">
             <MainControls size="lg" />
           </div>
-          {/* Mobile volume: playback runs through a Web Audio gain node, so
-              this works on iOS too, and it's the only way to set the level
-              of a remote device during a jam. */}
-          {song ? (
+          {/* Mobile volume, only when playing on another device or in a
+              jam: it's then the only way to set that device's level. */}
+          {song && remoteVolume ? (
             <VolumeControl
               className="px-1 md:hidden"
               sliderClassName="w-auto min-w-0 flex-1"
@@ -616,7 +622,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
               <LabeledAction label="Ouvir em">
                 <DeviceButton className="touch-manipulation size-11" />
               </LabeledAction>
-              <LabeledAction label="Jam">
+              <LabeledAction label="Ouvir juntos">
                 <JamButton className="touch-manipulation size-11" />
               </LabeledAction>
               {canShareImage() ? (

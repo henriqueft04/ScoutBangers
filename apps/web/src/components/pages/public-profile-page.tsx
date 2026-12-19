@@ -147,8 +147,28 @@ export function PublicProfilePage() {
 
   if (loading && !invalidId) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-3 pt-6 md:px-6">
-        <Loader2 className="text-muted-foreground mx-auto size-6 animate-spin" />
+      // The profile's own shape (banner, avatar, name, stats) instead of
+      // a lone spinner.
+      <div
+        aria-busy
+        aria-label="A carregar perfil"
+        className="mx-auto w-full max-w-3xl"
+      >
+        <div className="bg-muted h-32 w-full animate-pulse md:h-44 md:rounded-b-xl" />
+        <div className="flex flex-col gap-6 px-3 md:px-6">
+          <div className="-mt-10 flex items-end gap-3">
+            <div className="bg-muted border-background size-20 shrink-0 animate-pulse rounded-full border-4" />
+            <div className="flex flex-col gap-2 pb-1">
+              <div className="bg-muted h-6 w-40 animate-pulse rounded" />
+              <div className="bg-muted h-3.5 w-28 animate-pulse rounded" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-muted h-24 animate-pulse rounded-lg" />
+            <div className="bg-muted h-24 animate-pulse rounded-lg" />
+          </div>
+          <div className="bg-muted h-40 animate-pulse rounded-lg" />
+        </div>
       </div>
     )
   }
