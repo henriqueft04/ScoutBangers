@@ -243,7 +243,7 @@ export function SongRow({
           overlay={
             <span
               className={cn(
-                "bg-foreground/40 text-primary-foreground pointer-events-none absolute inset-0 hidden items-center justify-center rounded-md",
+                "pointer-events-none absolute inset-0 bg-black/45 text-white hidden items-center justify-center rounded-md",
                 "group-hover/row:flex group-data-[current]/row:flex"
               )}
             >
@@ -302,7 +302,7 @@ export function SongRow({
             queueAdd(song.id)
             toast("Adicionada à fila", title)
           }}
-          className="text-muted-foreground hover:text-foreground touch-manipulation"
+          className="text-muted-foreground hover:text-foreground touch-target touch-manipulation"
         >
           <ListPlus className="size-4" />
         </Button>

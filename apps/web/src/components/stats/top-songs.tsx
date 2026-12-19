@@ -16,6 +16,7 @@ interface TopSongsProps {
   rows: SongCountRow[] | null
   loading: boolean
   songsById: Map<string, Song>
+  emptyMessage?: string
 }
 
 /**
@@ -23,7 +24,12 @@ interface TopSongsProps {
  * play. Bar fill is proportional to play count so the gap between #1
  * and the rest is immediately visible.
  */
-export function TopSongs({ rows, loading, songsById }: TopSongsProps) {
+export function TopSongs({
+  rows,
+  loading,
+  songsById,
+  emptyMessage = "Sem reproduções neste período.",
+}: TopSongsProps) {
   if (loading) {
     return (
       <ol className="flex flex-col gap-1">
@@ -41,7 +47,7 @@ export function TopSongs({ rows, loading, songsById }: TopSongsProps) {
   if (!rows || rows.length === 0) {
     return (
       <p className="text-muted-foreground py-6 text-center text-sm">
-        Sem reproduções neste período.
+        {emptyMessage}
       </p>
     )
   }

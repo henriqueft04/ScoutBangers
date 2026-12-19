@@ -7,15 +7,13 @@ import { formatTime } from "@/lib/format"
 
 interface ProgressBarProps {
   className?: string
-  /** Hide the time labels (used for the thin top-of-bar variant on mobile). */
-  compact?: boolean
 }
 
 /**
- * Seekable progress slider with optional time labels. The Slider primitive
+ * Seekable progress slider with time labels. The Slider primitive
  * already handles touch + keyboard, so this is a thin presentational wrapper.
  */
-export function ProgressBar({ className, compact = false }: ProgressBarProps) {
+export function ProgressBar({ className }: ProgressBarProps) {
   const { seek, currentIndex } = usePlayer()
   const { position, duration } = usePlayerProgress()
   const max = duration > 0 ? duration : 0
@@ -23,17 +21,11 @@ export function ProgressBar({ className, compact = false }: ProgressBarProps) {
 
   return (
     <div
-      className={cn(
-        "flex items-center gap-2 text-xs tabular-nums",
-        compact && "py-0",
-        className
-      )}
+      className={cn("flex items-center gap-2 text-xs tabular-nums", className)}
     >
-      {!compact && (
-        <span className="text-muted-foreground w-10 shrink-0 text-right">
-          {formatTime(value)}
-        </span>
-      )}
+      <span className="text-muted-foreground w-10 shrink-0 text-right">
+        {formatTime(value)}
+      </span>
       <Slider
         aria-label="Avançar"
         value={[value]}
@@ -44,13 +36,37 @@ export function ProgressBar({ className, compact = false }: ProgressBarProps) {
           const next = values[0]
           if (typeof next === "number") seek(next)
         }}
-        className={cn("flex-1", compact && "py-2")}
+        className="flex-1"
       />
-      {!compact && (
-        <span className="text-muted-foreground w-10 shrink-0 text-left">
-          {formatTime(max)}
-        </span>
-      )}
+      <span className="text-muted-foreground w-10 shrink-0 text-left">
+        {formatTime(max)}
+      </span>
+    </div>
+  )
+}
+
+/**
+ * Hairline progress for the phone mini player. Display only: a seek
+ * target this thin, right above the controls, was mostly grabbed by
+ * accident. Seeking lives in the fullscreen player.
+ */
+export function ProgressLine({ className }: { className?: string }) {
+  const { position, duration } = usePlayerProgress()
+  const fraction = duration > 0 ? Math.min(position / duration, 1) : 0
+  return (
+    <div
+      role="progressbar"
+      aria-label="Progresso da música"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(duration)}
+      aria-valuenow={Math.round(position)}
+      aria-valuetext={`${formatTime(position)} de ${formatTime(duration)}`}
+      className={cn("bg-border h-0.5 w-full overflow-hidden", className)}
+    >
+      <div
+        className="bg-primary h-full origin-left"
+        style={{ transform: `scaleX(${fraction})` }}
+      />
     </div>
   )
 }

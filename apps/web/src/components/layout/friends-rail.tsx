@@ -13,7 +13,7 @@ export function FriendsRail() {
   if (!supabaseConfigured) return null
   return (
     <aside
-      aria-label="Atividade de amigos"
+      aria-label="Atividade dos utilizadores"
       className="bg-background/60 sticky top-0 hidden h-svh w-72 shrink-0 flex-col gap-3 overflow-y-auto border-l border-border px-4 py-4 pb-28 xl:flex"
     >
       <Link

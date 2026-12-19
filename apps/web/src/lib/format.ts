@@ -22,15 +22,20 @@ export function formatTime(totalSeconds: number): string {
   return `${minutes}:${pad(seconds)}`
 }
 
-/** Format a byte count as a human-readable KB/MB/GB string, e.g. "42 MB". */
+const countFmt = new Intl.NumberFormat("pt-PT")
+const gigabyteFmt = new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 2 })
+
+/**
+ * Format a byte count as KB/MB/GB the Portuguese way ("42 MB",
+ * "1,15 GB"). A decimal point would read as a thousands separator.
+ */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB"
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(0)} MB`
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+  if (bytes < 1024 * 1024) return `${countFmt.format(Math.round(bytes / 1024))} KB`
+  if (bytes < 1024 * 1024 * 1024)
+    return `${countFmt.format(Math.round(bytes / (1024 * 1024)))} MB`
+  return `${gigabyteFmt.format(bytes / (1024 * 1024 * 1024))} GB`
 }
-
-const countFmt = new Intl.NumberFormat("pt-PT")
 
 /**
  * Format a count the Portuguese way ("21 973"). Never use bare

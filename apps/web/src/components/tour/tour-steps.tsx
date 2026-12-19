@@ -373,15 +373,15 @@ export const MAIN_TOUR: TourStep[] = [
     target: '[data-tour-id="nav-home"]',
     route: "/",
     title: "Início",
-    body: "O Top 10 e o que os teus amigos andam a ouvir.",
+    body: "O Top 10 e o que os outros utilizadores andam a ouvir.",
     side: "auto",
   },
   {
     id: "home-friends",
     target: '[data-tour-id="home-friends"]',
     route: "/",
-    title: "Amigos",
-    body: "Toca no nome ou no avatar de um amigo para abrires o perfil dele. Carrega em Seguinte para experimentares.",
+    title: "Utilizadores",
+    body: "Toca no nome ou no avatar de alguém para abrires o perfil. Carrega em Seguinte para experimentares.",
     side: "auto",
     nextRoute: () => {
       const link = document.querySelector(

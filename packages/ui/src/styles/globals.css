@@ -64,6 +64,33 @@
     --animate-accordion-up: accordion-up 0.2s ease-out;
 }
 
+/* At least a 44px tap area around a smaller control, without changing
+   how it looks: an invisible pseudo-element centred on the element. */
+@utility touch-target {
+    position: relative;
+    &::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, 44px);
+        height: max(100%, 44px);
+        transform: translate(-50%, -50%);
+    }
+}
+
+/* Sideways scrollers on touch screens: the finger scrolls them and the
+   peeking next card shows there's more, so a scrollbar is just noise.
+   Mouse users keep it; it's how they scroll sideways. */
+@utility scrollbar-touch-hidden {
+    @media (pointer: coarse) {
+        scrollbar-width: none;
+        &::-webkit-scrollbar {
+            display: none;
+        }
+    }
+}
+
 /* A soft downward nudge for pointers (replaces animate-bounce, whose
    hard ease-in drop reads as a toy). */
 @keyframes nudge {
@@ -130,18 +157,25 @@
     --popover-foreground: #3a1a16;
     --primary: #7b2d26;
     --primary-foreground: #f0f3f5;
+    /* Brand colour as text; only differs from --primary in dark mode. */
+    --primary-ink: #7b2d26;
+    /* Generated covers (SongArtwork): three tones of the brand so a run
+       of cover-less songs doesn't read as one block. */
+    --patch-1: var(--primary);
+    --patch-2: color-mix(in srgb, var(--primary) 78%, black);
+    --patch-3: color-mix(in srgb, var(--primary) 86%, white);
     --secondary: rgb(123 45 38 / 0.08);
     --secondary-foreground: #7b2d26;
     --muted: rgb(123 45 38 / 0.05);
-    --muted-foreground: #80605b;
+    --muted-foreground: #765650;
     --accent: rgb(123 45 38 / 0.1);
     --accent-foreground: #3a1a16;
     --destructive: #b42318;
     --success: #24693f;
     --live: #d9541e;
-    --medal-gold: #b07d0a;
-    --medal-silver: #7d8690;
-    --medal-bronze: #9a5a26;
+    --medal-gold: #87600a;
+    --medal-silver: #5f6871;
+    --medal-bronze: #8a5020;
     --border: rgb(123 45 38 / 0.15);
     --input: rgb(123 45 38 / 0.15);
     --ring: #7b2d26;
@@ -167,47 +201,71 @@
 }
 
 .dark {
-    --background: #1a1110;
-    --foreground: #f0d8d6;
-    --card: #231615;
-    --card-foreground: #f0d8d6;
-    --popover: #231615;
-    --popover-foreground: #f0d8d6;
-    --primary: #c0524a;
-    --primary-foreground: #1a1110;
-    --secondary: rgb(192 82 74 / 0.12);
-    --secondary-foreground: #f0d8d6;
-    --muted: rgb(192 82 74 / 0.08);
-    --muted-foreground: #a8908d;
-    --accent: rgb(192 82 74 / 0.15);
-    --accent-foreground: #f0d8d6;
+    /* Warm charcoal, not tinted red: the brand lives in the accents,
+       so surfaces stay near-neutral and step up in light with height
+       (background < card < popover). */
+    --background: #141110;
+    --foreground: #eee7e4;
+    --card: #1c1817;
+    --card-foreground: #eee7e4;
+    --popover: #24201e;
+    --popover-foreground: #eee7e4;
+    /* A deeper maroon for fills, carrying light text (5.5:1). On
+       near-black it is too dark to read as small text, so text and
+       icons coloured with it take --primary-ink instead (see below). */
+    --primary: #a8423a;
+    --primary-foreground: #fff4f1;
+    --primary-ink: #e8857b;
+    /* Mixing white into the brighter dark-mode red turns it salmon;
+       the third tone leans rose instead, at the same depth. */
+    --patch-3: #8c3644;
+    --secondary: rgb(255 240 235 / 0.07);
+    --secondary-foreground: #eee7e4;
+    --muted: rgb(255 240 235 / 0.05);
+    --muted-foreground: #a59b97;
+    --accent: rgb(255 240 235 / 0.08);
+    --accent-foreground: #eee7e4;
     --destructive: #ff7a70;
     --success: #5fbf87;
     --live: #f07a3e;
     --medal-gold: #f2c230;
     --medal-silver: #c5ccd3;
     --medal-bronze: #d08a4f;
-    --border: rgb(192 82 74 / 0.2);
-    --input: rgb(192 82 74 / 0.2);
-    --ring: #c0524a;
-    --chart-1: rgb(192 82 74 / 1);
-    --chart-2: rgb(192 82 74 / 0.8);
-    --chart-3: rgb(192 82 74 / 0.6);
-    --chart-4: rgb(192 82 74 / 0.4);
-    --chart-5: rgb(192 82 74 / 0.2);
-    --sidebar: #231615;
-    --sidebar-foreground: #f0d8d6;
-    --sidebar-primary: #c0524a;
-    --sidebar-primary-foreground: #1a1110;
-    --sidebar-accent: rgb(192 82 74 / 0.12);
-    --sidebar-accent-foreground: #f0d8d6;
-    --sidebar-border: rgb(192 82 74 / 0.2);
-    --sidebar-ring: #c0524a;
+    --border: rgb(255 240 235 / 0.09);
+    --input: rgb(255 240 235 / 0.14);
+    --ring: #e8857b;
+    --chart-1: rgb(232 133 123 / 1);
+    --chart-2: rgb(232 133 123 / 0.8);
+    --chart-3: rgb(232 133 123 / 0.6);
+    --chart-4: rgb(232 133 123 / 0.4);
+    --chart-5: rgb(232 133 123 / 0.2);
+    --sidebar: #141110;
+    --sidebar-foreground: #eee7e4;
+    --sidebar-primary: #a8423a;
+    --sidebar-primary-foreground: #fff4f1;
+    --sidebar-accent: rgb(255 240 235 / 0.08);
+    --sidebar-accent-foreground: #eee7e4;
+    --sidebar-border: rgb(255 240 235 / 0.09);
+    --sidebar-ring: #e8857b;
+}
+
+/* Text and icons in the brand colour use the lighter ink in dark mode
+   (7.2:1 on the background); fills keep the deeper --primary. */
+.dark .text-primary,
+.dark .hover\:text-primary:hover {
+    color: var(--primary-ink);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    }
+  /* Native controls, scrollbars and autofill follow the theme. */
+  :root {
+    color-scheme: light;
+    }
+  :root.dark {
+    color-scheme: dark;
     }
   body {
     @apply bg-background text-foreground antialiased;

@@ -214,7 +214,7 @@ export function HomePage() {
                 onFocus={() => prefetch(value)}
                 onClick={() => choosePeriod(value)}
                 className={cn(
-                  "touch-manipulation rounded-full border px-3 py-1 text-xs font-medium transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.96]",
+                  "touch-target touch-manipulation rounded-full border px-3 py-1 text-xs font-medium transition-[background-color,color,border-color,transform] duration-150 active:scale-[0.96]",
                   period === value
                     ? "bg-primary text-primary-foreground border-primary"
                     : "text-muted-foreground hover:text-foreground border-border hover:border-primary/40",

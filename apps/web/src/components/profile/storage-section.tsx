@@ -90,8 +90,8 @@ export function StorageSection() {
       </header>
 
       <div className="text-muted-foreground text-xs leading-relaxed">
-        Transfere todas as músicas para a app as reproduzir instantaneamente
-        a partir do teu dispositivo — sem streaming, funciona offline.
+        Transfere as músicas para o teu dispositivo e ouve-as logo, sem
+        streaming — funciona offline.
       </div>
 
       <div className="text-foreground flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
@@ -104,7 +104,8 @@ export function StorageSection() {
         </span>
         {usage && usage.quota > 0 ? (
           <span className="text-muted-foreground text-xs tabular-nums">
-            ({formatBytes(usage.usage)} de {formatBytes(usage.quota)} disponíveis)
+            {formatBytes(Math.max(usage.quota - usage.usage, 0))} livres no
+            dispositivo
           </span>
         ) : null}
         {staleIds.size > 0 ? (

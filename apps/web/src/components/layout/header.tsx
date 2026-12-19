@@ -1,16 +1,24 @@
 import * as React from "react"
-import { CloudDownload, Download, Loader2, Plus, ShieldAlert } from "lucide-react"
+import {
+  CloudDownload,
+  Loader2,
+  Moon,
+  Settings,
+  Sun,
+  ShieldAlert,
+  Upload,
+} from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { SignInDialog } from "@/components/auth/sign-in-dialog"
-import { InstallDialog } from "@/components/onboarding/install-prompt"
+import { SettingsSheet } from "@/components/profile/settings-sheet"
 import { useAuth } from "@/hooks/useAuth"
+import { useTheme } from "@/hooks/useTheme"
 import { usePlayer } from "@/hooks/usePlayer"
 import { triggerDriveSync, useIsAdmin } from "@/lib/admin-sync"
-import { promptInstall, useInstall } from "@/lib/install"
 import { supabaseConfigured } from "@/lib/supabase"
 
 interface HeaderProps {
@@ -23,15 +31,8 @@ export function Header({ className }: HeaderProps) {
   const isAdmin = useIsAdmin()
   const [signInOpen, setSignInOpen] = React.useState(false)
   const [syncing, setSyncing] = React.useState(false)
-  const { installed, canPrompt } = useInstall()
-  const [installOpen, setInstallOpen] = React.useState(false)
-
-  // Native dialog when the browser offers one (Android Chrome), otherwise
-  // the step-by-step instructions (iOS, Chrome cooldown, other browsers).
-  const handleInstall = async () => {
-    if (canPrompt && (await promptInstall())) return
-    if (!canPrompt) setInstallOpen(true)
-  }
+  const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const { theme, toggle: toggleTheme } = useTheme()
 
   const handleAdminSync = async () => {
     if (syncing) return
@@ -78,18 +79,6 @@ export function Header({ className }: HeaderProps) {
           </Link>
         </div>
         <div className="flex items-center gap-1.5">
-          {!installed ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={handleInstall}
-              className="text-primary h-9 touch-manipulation px-2.5 lg:hidden"
-            >
-              <Download />
-              Instalar
-            </Button>
-          ) : null}
           {user ? (
             <Link
               to="/submit"
@@ -97,8 +86,10 @@ export function Header({ className }: HeaderProps) {
               aria-label="Submeter música"
               className="hover:bg-muted focus-visible:ring-ring/50 inline-flex h-9 shrink-0 touch-manipulation items-center gap-1 rounded-lg px-2.5 text-sm font-medium transition-[background-color,transform] duration-150 focus-visible:ring-3 focus-visible:outline-none active:scale-[0.97]"
             >
-              <Plus className="size-4" />
-              <span className="hidden sm:inline">Música</span>
+              {/* An upload arrow, not "+": in a music app "+" reads as
+                  "new playlist", and this opens the song submission form. */}
+              <Upload className="size-4" />
+              <span className="hidden sm:inline">Submeter</span>
             </Link>
           ) : null}
           {isAdmin ? (
@@ -125,6 +116,29 @@ export function Header({ className }: HeaderProps) {
               <ShieldAlert className="size-4" />
             </Link>
           ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={theme === "dark" ? "Mudar para modo claro" : "Mudar para modo escuro"}
+            title={theme === "dark" ? "Modo claro" : "Modo escuro"}
+            onClick={toggleTheme}
+            className="size-9 touch-manipulation"
+          >
+            {/* Shows the mode you'd switch to. */}
+            {theme === "dark" ? <Sun /> : <Moon />}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Definições"
+            title="Definições"
+            onClick={() => setSettingsOpen(true)}
+            className="size-9 touch-manipulation"
+          >
+            <Settings />
+          </Button>
           {supabaseConfigured && !user ? (
             <Button
               type="button"
@@ -154,11 +168,11 @@ export function Header({ className }: HeaderProps) {
             </Link>
           ) : null}
         </div>
-        <InstallDialog
-          open={installOpen && !installed}
-          onClose={() => setInstallOpen(false)}
-        />
         <SignInDialog open={signInOpen} onClose={() => setSignInOpen(false)} />
+        <SettingsSheet
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+        />
       </div>
     </header>
   )

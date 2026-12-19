@@ -43,6 +43,14 @@ export function ArtistPage() {
 
   // All-time play counts per song, for each row and the artist's total.
   const playCounts = useSongPlayCounts()
+  // Most played first, like an artist's "Populares"; ties keep A–Z.
+  const ordered = React.useMemo(
+    () =>
+      [...matched].sort(
+        (a, b) => (playCounts.get(b.id) ?? 0) - (playCounts.get(a.id) ?? 0)
+      ),
+    [matched, playCounts]
+  )
 
   const [listeners, setListeners] = React.useState<number | null>(null)
   React.useEffect(() => {
@@ -68,10 +76,10 @@ export function ArtistPage() {
 
   const handlePlay = React.useCallback(
     (filteredIndex: number) => {
-      const song = matched[filteredIndex]
-      if (song) playFromList(song, matched)
+      const song = ordered[filteredIndex]
+      if (song) playFromList(song, ordered)
     },
-    [matched, playFromList]
+    [ordered, playFromList]
   )
 
   return (
@@ -118,7 +126,7 @@ export function ArtistPage() {
             ) : null}
           </p>
         </div>
-        <PlayShuffleButtons songs={matched} playLabel="Reproduzir artista" />
+        <PlayShuffleButtons songs={ordered} playLabel="Reproduzir artista" />
       </div>
 
       {matched.length === 0 ? (
@@ -128,10 +136,10 @@ export function ArtistPage() {
         />
       ) : (
         <SongList
-          songs={matched}
+          songs={ordered}
           currentIndex={
             currentSongId
-              ? matched.findIndex((s) => s.id === currentSongId)
+              ? ordered.findIndex((s) => s.id === currentSongId)
               : null
           }
           isPlaying={isPlaying}

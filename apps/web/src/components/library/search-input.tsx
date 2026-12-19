@@ -103,7 +103,7 @@ export function SearchInput({ value, onChange, className }: SearchInputProps) {
         autoCapitalize="none"
         spellCheck={false}
         aria-label="Pesquisar músicas"
-        placeholder="Pesquisa por título ou artista…"
+        placeholder="Pesquisar"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onFocus={() => {

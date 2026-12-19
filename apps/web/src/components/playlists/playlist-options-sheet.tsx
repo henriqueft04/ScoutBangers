@@ -13,15 +13,18 @@ import {
   Pencil,
   Share2,
   Trash2,
+  X,
   UserPlus,
 } from "lucide-react"
 
+import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { PlaylistCover } from "@/components/playlists/playlist-cover"
 import { formatBytes } from "@/lib/format"
 import type { Song } from "@/lib/types"
 import { ModalSheet } from "@/components/common/modal-sheet"
+import { playlistDisplayName } from "@/lib/playlist-saves"
 
 function MenuItem({
   icon,
@@ -139,9 +142,9 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
             compact
             className="w-28 shrink-0 rounded-md"
           />
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
             <h2 className="text-foreground text-xl leading-tight font-semibold tracking-tight break-words">
-              {playlist.name}
+              {playlistDisplayName(playlist.name)}
             </h2>
             <p className="text-muted-foreground text-sm">
               {[
@@ -151,10 +154,22 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
                   : null,
                 playlist.is_public ? "Playlist pública" : "Playlist privada",
               ]
-                .filter(Boolean)
+                .filter((part): part is string => Boolean(part))
+                // Wrap only between parts, never inside "Guardada por 5".
+                .map((part) => part.replaceAll(" ", "\u00a0"))
                 .join(" • ")}
             </p>
           </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Fechar"
+            onClick={onClose}
+            className="-mt-2 self-start"
+          >
+            <X />
+          </Button>
         </div>
 
         {playlist.is_public ? (

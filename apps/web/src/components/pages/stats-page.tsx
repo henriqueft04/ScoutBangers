@@ -24,6 +24,7 @@ import {
   type StatsPeriod,
 } from "@/hooks/useStats"
 import { supabaseConfigured } from "@/lib/supabase"
+import { PageTitle } from "@/components/common/page-title"
 
 const SUMMARY_PERIODS: { value: StatsPeriod; label: string }[] = [
   { value: "week", label: "Esta semana" },
@@ -126,9 +127,7 @@ export function StatsPage() {
               <ArrowLeft />
             </Link>
           </Button>
-          <h1 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
-            Estatísticas
-          </h1>
+          <PageTitle>Estatísticas</PageTitle>
         </div>
         <p className="text-muted-foreground text-sm leading-relaxed">
           O que o grupo tem andado a ouvir. Os totais incluem reproduções
@@ -212,18 +211,30 @@ export function StatsPage() {
           />
         }
       >
+        {/* The map ranks regiões, the list núcleos: each says which, so
+            "2" on the map isn't read as "2" in the list. */}
         <div className="grid items-start gap-6 md:grid-cols-[minmax(0,18rem)_1fr]">
-          <RegionMap
-            totals={playsByRegiao}
-            unit={["reprodução", "reproduções"]}
-            loading={regions.loading && !regions.data}
-          />
-          <RegionRanking
-            rows={topRegionPlays}
-            loading={regions.loading}
-            unit={["reprodução", "reproduções"]}
-            emptyMessage="Sem dados de regiões neste período."
-          />
+          <div className="flex flex-col gap-2">
+            <h3 className="text-muted-foreground text-xs font-medium">
+              Por região
+            </h3>
+            <RegionMap
+              totals={playsByRegiao}
+              unit={["reprodução", "reproduções"]}
+              loading={regions.loading && !regions.data}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <h3 className="text-muted-foreground text-xs font-medium">
+              Top 10 núcleos
+            </h3>
+            <RegionRanking
+              rows={topRegionPlays}
+              loading={regions.loading}
+              unit={["reprodução", "reproduções"]}
+              emptyMessage="Sem dados de regiões neste período."
+            />
+          </div>
         </div>
       </Section>
 

@@ -18,13 +18,26 @@ interface MainControlsProps {
   /** "lg" doubles padding and bumps the play button to ~64px — used in
    *  the fullscreen now-playing sheet where touch targets get more room. */
   size?: "default" | "lg"
+  /** Phone mini player: shuffle, play/pause and repeat below `md`;
+   *  previous/next live in the fullscreen player. */
+  minimalOnMobile?: boolean
 }
+
+const REPEAT_LABEL = {
+  off: "Repetir: desligado",
+  all: "Repetir: todas",
+  one: "Repetir: uma",
+} as const
 
 /**
  * The five-button control cluster: shuffle | prev | play/pause | next | repeat.
  * Sized for touch on mobile (44px play, 36px secondaries) and dense on desktop.
  */
-export function MainControls({ className, size = "default" }: MainControlsProps) {
+export function MainControls({
+  className,
+  size = "default",
+  minimalOnMobile = false,
+}: MainControlsProps) {
   const {
     isPlaying,
     songs,
@@ -42,7 +55,8 @@ export function MainControls({ className, size = "default" }: MainControlsProps)
   const hasCurrent = currentIndex !== null
 
   const isLg = size === "lg"
-  const sideButton = isLg ? "size-12" : ""
+  const sideButton = cn(isLg && "size-12", minimalOnMobile && "touch-target")
+  const skipButton = cn(sideButton, minimalOnMobile && "max-md:hidden")
   const sideIcon = isLg ? "size-6" : ""
   const playButton = isLg ? "size-16 md:size-16" : "size-11 md:size-10"
   const playIcon = isLg ? "size-7" : "size-5"
@@ -81,7 +95,7 @@ export function MainControls({ className, size = "default" }: MainControlsProps)
         aria-label="Anterior"
         onClick={prev}
         disabled={!hasCurrent}
-        className={cn("touch-manipulation", sideButton)}
+        className={cn("touch-manipulation", skipButton)}
       >
         <SkipBack className={sideIcon} />
       </Button>
@@ -109,7 +123,7 @@ export function MainControls({ className, size = "default" }: MainControlsProps)
         aria-label="Seguinte"
         onClick={next}
         disabled={!hasCurrent}
-        className={cn("touch-manipulation", sideButton)}
+        className={cn("touch-manipulation", skipButton)}
       >
         <SkipForward className={sideIcon} />
       </Button>
@@ -118,7 +132,7 @@ export function MainControls({ className, size = "default" }: MainControlsProps)
         type="button"
         variant="ghost"
         size="icon-sm"
-        aria-label={`Repetir: ${repeat}`}
+        aria-label={REPEAT_LABEL[repeat]}
         aria-pressed={repeat !== "off"}
         onClick={cycleRepeat}
         disabled={!hasSongs}

@@ -16,6 +16,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@workspace/ui/components/accordion"
+import { PageTitle } from "@/components/common/page-title"
 
 /**
  * "Sobre" page — the in-app guide to ScoutBangers. Mounted at /sobre.
@@ -35,9 +36,9 @@ export function AboutPage() {
             alt=""
             className="h-10 w-auto rounded-md"
           />
-          <h1 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
+          <PageTitle>
             Sobre o ScoutBangers
-          </h1>
+          </PageTitle>
         </div>
         <p className="text-muted-foreground text-sm leading-relaxed">
           O <strong className="text-foreground">ScoutBangers</strong> é um player de música 
@@ -82,18 +83,18 @@ export function AboutPage() {
               </li>
               <li>
                 <strong className="text-foreground">Fila de reprodução:</strong>{" "}
-                desliza uma música para a direita para a adicionares à fila, ou
-                para a esquerda para a remover.
+                desliza uma música para a direita para a adicionares à fila.
+                Para a tirar, abre a fila no leitor inteiro.
               </li>
               <li>
                 <strong className="text-foreground">Playlists:</strong> cria as
                 tuas próprias playlists, partilha-as por link e guarda as dos
-                outros - aparecem na tua página de Playlists em "Guardadas",
-                prontas a ouvir.
+                outros - aparecem na tua página de Playlists, em "As minhas",
+                na secção "Guardadas", prontas a ouvir.
               </li>
               <li>
                 <strong className="text-foreground">Letras:</strong> abre uma
-                música no leitor inteiro e toca no ícone da página para veres a letra
+                música no leitor inteiro e toca em "Letra" para veres a letra
                 vinda diretamente do Cancioneiro. As letras atualizam-se
                 sozinhas quando o documento é editado. Se precisares dos
                 acordes, há um botão "Ver acordes" que abre o Cancioneiro com os acordes.
@@ -125,7 +126,7 @@ export function AboutPage() {
                 aparecer. Podes (e deves) ainda indicar o teu agrupamento e região.
               </li>
               <li>
-                <strong className="text-foreground">Atividade dos amigos:</strong>{" "}
+                <strong className="text-foreground">Atividade dos utilizadores:</strong>{" "}
                 vê em tempo real o que os outros estão a ouvir.
               </li>
               <li>
@@ -251,10 +252,16 @@ export function AboutPage() {
                 tocar.
               </li>
               <li>
+                <strong className="text-foreground">Atalhos no computador.</strong>{" "}
+                Espaço para tocar ou pausar, ←/→ para andar 5 segundos,
+                Shift+←/→ para a anterior ou a seguinte, L para guardar nos
+                Favoritos, Q para abrir a fila e / para pesquisar.
+              </li>
+              <li>
                 <strong className="text-foreground">Atualiza o catálogo.</strong>{" "}
                 Se sabes que foi adicionada uma música nova ao Drive e ainda não
-                aparece, toca no ícone de recarregar no canto superior direito
-                — força uma sincronização imediata.
+                aparece, vai a Perfil → Definições → "Atualizar músicas" —
+                força uma sincronização imediata.
               </li>
             </ul>
           </AccordionContent>
@@ -297,8 +304,8 @@ export function AboutPage() {
                   Não vejo as músicas novas que foram adicionadas.
                 </p>
                 <p className="text-muted-foreground mt-1">
-                  A app guarda em cache a lista durante 5 minutos. Toca no
-                  ícone de recarregar no canto superior direito para forçar
+                  A app guarda em cache a lista durante 5 minutos. Vai a
+                  Perfil → Definições → "Atualizar músicas" para forçar
                   uma atualização.
                 </p>
               </div>
@@ -350,7 +357,7 @@ export function AboutPage() {
                 O projeto evoluiu rapidamente, depois de as músicas estarem
                 disponíveis na app o que não faltou foram ideais: começou só como um leitor
                 básico, depois ganhou contas e estatísticas, playlists, um
-                feed social com a atividade dos amigos, modo offline para
+                feed social com a atividade dos utilizadores, modo offline para
                 deixar de depender do streaming a cada utilização, e agora
                 jams para ouvir em grupo e submissão de músicas pela própria
                 comunidade.

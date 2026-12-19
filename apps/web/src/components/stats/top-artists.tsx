@@ -7,9 +7,14 @@ import { RankNumber } from "./rank-number"
 interface TopArtistsProps {
   rows: ArtistRow[] | null
   loading: boolean
+  emptyMessage?: string
 }
 
-export function TopArtists({ rows, loading }: TopArtistsProps) {
+export function TopArtists({
+  rows,
+  loading,
+  emptyMessage = "Ainda sem dados de artistas.",
+}: TopArtistsProps) {
   if (loading) {
     return (
       <ol className="flex flex-col gap-1">
@@ -27,7 +32,7 @@ export function TopArtists({ rows, loading }: TopArtistsProps) {
   if (!rows || rows.length === 0) {
     return (
       <p className="text-muted-foreground py-6 text-center text-sm">
-        Ainda sem dados de artistas.
+        {emptyMessage}
       </p>
     )
   }

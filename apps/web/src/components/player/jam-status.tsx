@@ -9,7 +9,7 @@ const LABEL_CLASS = "text-xs font-medium"
 const MAX_AVATARS = 3
 
 /**
- * The full-screen player's header title: "A Reproduzir" normally, and a
+ * The full-screen player's header title: "A reproduzir" normally, and a
  * tappable jam indicator — who is listening, and a way out — while in one.
  */
 export function JamStatus() {
@@ -20,7 +20,7 @@ export function JamStatus() {
   if (!roomId) {
     return (
       <p data-tour-id="jam-status" className={`text-muted-foreground ${LABEL_CLASS}`}>
-        {outputElsewhere ? `A tocar em ${activeName ?? "outro dispositivo"}` : "A Reproduzir"}
+        {outputElsewhere ? `A tocar em ${activeName ?? "outro dispositivo"}` : "A reproduzir"}
       </p>
     )
   }

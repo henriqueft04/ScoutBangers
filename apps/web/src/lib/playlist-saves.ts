@@ -196,5 +196,11 @@ export async function discoverPlaylists(opts: {
   }))
 }
 
-/** Name of the per-user playlist that backs the heart button. */
+/** Name of the per-user playlist that backs the heart button. Stored in
+ *  English in the database; shown with playlistDisplayName. */
 export const FAVORITES_PLAYLIST_NAME = "Favorites"
+
+/** A playlist's name as shown: the system favourites list in Portuguese. */
+export function playlistDisplayName(name: string): string {
+  return name === FAVORITES_PLAYLIST_NAME ? "Favoritos" : name
+}

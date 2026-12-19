@@ -1,12 +1,11 @@
 import * as React from "react"
-import { Globe, Loader2, Lock, Plus, Trash2, Users } from "lucide-react"
+import { Globe, Loader2, Lock, Plus, Users } from "lucide-react"
 import { useSearchParams } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { SignInDialog } from "@/components/auth/sign-in-dialog"
-import { ConfirmDialog } from "@/components/profile/confirm-dialog"
 import { EmptyState } from "@/components/library/empty-state"
 import { DiscoverPlaylists } from "@/components/playlists/discover-playlists"
 import { PlaylistInvites } from "@/components/playlists/playlist-invites"
@@ -17,6 +16,7 @@ import { friendlyError } from "@/lib/api-error"
 import { FAVORITES_PLAYLIST_NAME, myPlaylistsOverview } from "@/lib/playlist-saves"
 import { getCached, getStaleCached, setCached } from "@/lib/storage"
 import { supabase } from "@/lib/supabase"
+import { PageTitle } from "@/components/common/page-title"
 
 interface PlaylistRow {
   id: string
@@ -189,33 +189,6 @@ export function PlaylistsPage() {
     void reload()
   }, [user, reload])
 
-  const [pendingDelete, setPendingDelete] = React.useState<{
-    id: string
-    name: string
-  } | null>(null)
-
-  const handleDelete = (event: React.MouseEvent, id: string, name: string) => {
-    event.preventDefault()
-    event.stopPropagation()
-    setPendingDelete({ id, name })
-  }
-
-  const performDelete = async (id: string) => {
-    setPendingDelete(null)
-    if (!supabase || !user) return
-    const { error } = await supabase.from("playlists").delete().eq("id", id)
-    if (error) {
-      setError(friendlyError(error, "Não foi possível apagar a playlist."))
-      return
-    }
-    const next = playlists ? playlists.filter((p) => p.id !== id) : playlists
-    setPlaylists(next)
-    // Keep the cache in sync with the deletion — otherwise a stale cache
-    // read (e.g. the app goes offline right after this) would bring the
-    // just-deleted playlist back.
-    if (next) setCached(playlistsCacheKey(user.id), next, CACHE_TTL_MS)
-  }
-
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!supabase || !user || !newName.trim()) return
@@ -244,9 +217,9 @@ export function PlaylistsPage() {
   if (!user) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 pt-6 md:px-6">
-        <h1 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
+        <PageTitle>
           Playlists
-        </h1>
+        </PageTitle>
         <div className="border-border bg-card flex items-center justify-between gap-4 rounded-xl border px-4 py-3">
           <p className="text-muted-foreground text-sm text-pretty">
             Inicia sessão para criar e guardar playlists.
@@ -264,9 +237,9 @@ export function PlaylistsPage() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-3 pt-3 pb-4 md:px-6 md:pt-4">
       <header className="flex items-center justify-between">
-        <h1 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
+        <PageTitle>
           Playlists
-        </h1>
+        </PageTitle>
         {tab === "minhas" ? (
           <Button
             type="button"
@@ -379,22 +352,6 @@ export function PlaylistsPage() {
                           />
                         )
                       }
-                      action={
-                        playlist.is_collaborator ? undefined : (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Apagar ${playlist.name}`}
-                            onClick={(event) =>
-                              handleDelete(event, playlist.id, playlist.name)
-                            }
-                            className="text-muted-foreground hover:text-destructive"
-                          >
-                            <Trash2 className="size-4" />
-                          </Button>
-                        )
-                      }
                     />
                   </li>
                 ))}
@@ -402,18 +359,6 @@ export function PlaylistsPage() {
           )}
 
           <SavedPlaylistsSection userId={user.id} />
-
-          <ConfirmDialog
-            open={pendingDelete !== null}
-            title="Apagar playlist"
-            description={`Apagar "${pendingDelete?.name ?? ""}"? Isto não se pode desfazer.`}
-            confirmLabel="Apagar"
-            destructive
-            onCancel={() => setPendingDelete(null)}
-            onConfirm={() =>
-              pendingDelete && void performDelete(pendingDelete.id)
-            }
-          />
         </>
       )}
     </div>

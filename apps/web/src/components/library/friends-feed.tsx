@@ -1,5 +1,5 @@
 import * as React from "react"
-import { BarChart3, Loader2, Play } from "lucide-react"
+import { BarChart3, Play, RotateCw } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { cn } from "@workspace/ui/lib/utils"
@@ -39,7 +39,15 @@ export function FriendsFeed({ variant = "carousel", className }: FriendsFeedProp
   const { songs, play } = usePlayer()
   const [entries, setEntries] = React.useState<FeedEntry[] | null>(null)
   const [loading, setLoading] = React.useState(supabaseConfigured)
-  const [error, setError] = React.useState<string | null>(null)
+  const [failed, setFailed] = React.useState(false)
+  const [attempt, setAttempt] = React.useState(0)
+
+  // Read by the fetch below: an error only replaces the list if there
+  // isn't one yet.
+  const entriesRef = React.useRef(entries)
+  React.useEffect(() => {
+    entriesRef.current = entries
+  }, [entries])
 
   React.useEffect(() => {
     if (!supabaseConfigured || !supabase) return
@@ -50,10 +58,15 @@ export function FriendsFeed({ variant = "carousel", className }: FriendsFeedProp
       const { data, error } = await supabase.rpc("recent_plays", { lim: 30 })
       if (cancelled) return
       if (error) {
-        setError(error.message)
+        // The raw Postgres message ("canceling statement due to…") means
+        // nothing to a listener; keep it for whoever opens the console.
+        console.warn("recent_plays failed:", error.message)
+        // Keep showing the last good list on a background refresh.
+        setFailed((wasFailed) => wasFailed || entriesRef.current === null)
         setLoading(false)
         return
       }
+      setFailed(false)
       setEntries(
         (data ?? []).map((row) => ({
           songId: row.song_id,
@@ -76,7 +89,13 @@ export function FriendsFeed({ variant = "carousel", className }: FriendsFeedProp
       cancelled = true
       document.removeEventListener("visibilitychange", onVisibility)
     }
-  }, [])
+  }, [attempt])
+
+  const retry = () => {
+    setFailed(false)
+    setLoading(true)
+    setAttempt((n) => n + 1)
+  }
 
   const songsById = React.useMemo(
     () => new Map(songs.map((song) => [song.id, song])),
@@ -99,7 +118,7 @@ export function FriendsFeed({ variant = "carousel", className }: FriendsFeedProp
     >
       <header className="flex items-baseline justify-between gap-2">
         <h2 className="text-foreground text-lg font-semibold tracking-tight">
-          Amigos
+          Utilizadores
         </h2>
         {isRail ? (
           <p className="text-muted-foreground text-xs uppercase tracking-wider">
@@ -120,14 +139,22 @@ export function FriendsFeed({ variant = "carousel", className }: FriendsFeedProp
       <PeopleSearch />
 
       {loading ? (
-        <div className="text-muted-foreground py-4 text-center">
-          <Loader2 className="mx-auto size-5 animate-spin" />
+        <FeedSkeleton isRail={isRail} />
+      ) : failed ? (
+        <div className="text-muted-foreground flex items-center justify-between gap-3 rounded-md border border-dashed px-3 py-3 text-sm">
+          <span>Não foi possível carregar a atividade.</span>
+          <button
+            type="button"
+            onClick={retry}
+            className="text-foreground hover:bg-muted inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium touch-manipulation"
+          >
+            <RotateCw className="size-3.5" aria-hidden />
+            Tentar de novo
+          </button>
         </div>
-      ) : error ? (
-        <p className="text-destructive text-xs">{error}</p>
       ) : !entries || entries.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          Ainda não há atividade dos amigos — convida uns para ouvirem.
+          Ainda não há atividade de outros utilizadores — convida uns amigos para ouvirem.
         </p>
       ) : isRail ? (
         <div role="list" className="flex flex-col gap-1">
@@ -141,10 +168,7 @@ export function FriendsFeed({ variant = "carousel", className }: FriendsFeedProp
           ))}
         </div>
       ) : (
-        <div
-          role="list"
-          className="-mr-3 grid auto-cols-[16rem] grid-flow-col grid-rows-2 gap-2 overflow-x-auto pr-3 pb-2 snap-x snap-mandatory md:-mr-6 md:auto-cols-[18rem] md:pr-6"
-        >
+        <div role="list" className={CAROUSEL}>
           {entries.map((entry, index) => (
             <FeedRow
               key={`${entry.userId}-${entry.songId}-${entry.playedAt}-${index}`}
@@ -156,6 +180,26 @@ export function FriendsFeed({ variant = "carousel", className }: FriendsFeedProp
         </div>
       )}
     </section>
+  )
+}
+
+const CAROUSEL =
+  "scrollbar-touch-hidden -mr-3 grid auto-cols-[16rem] grid-flow-col grid-rows-2 gap-2 overflow-x-auto pr-3 pb-2 snap-x snap-mandatory md:-mr-6 md:auto-cols-[18rem] md:pr-6"
+
+/** Placeholder cards at the final size, so the page below doesn't jump
+ *  when the feed arrives. */
+function FeedSkeleton({ isRail }: { isRail: boolean }) {
+  const card = "bg-muted h-[3.375rem] animate-pulse rounded-md"
+  return (
+    <div
+      aria-busy
+      aria-label="A carregar atividade"
+      className={isRail ? "flex flex-col gap-1" : CAROUSEL}
+    >
+      {Array.from({ length: isRail ? 6 : 4 }, (_, i) => (
+        <div key={i} className={card} />
+      ))}
+    </div>
   )
 }
 
@@ -194,7 +238,7 @@ function FeedRow({ entry, song, onPlay }: FeedRowProps) {
       }
       aria-label={playable ? `Reproduzir ${title}` : undefined}
       className={cn(
-        "group/feed border-primary/30 relative flex snap-start items-center gap-3 rounded-md border px-2 py-2 transition-colors",
+        "group/feed border-border relative flex snap-start items-center gap-3 rounded-md border px-2 py-2 transition-colors",
         playable
           ? "hover:bg-muted active:bg-accent cursor-pointer focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none touch-manipulation"
           : "opacity-60"

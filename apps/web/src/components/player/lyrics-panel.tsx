@@ -1,5 +1,13 @@
 import * as React from "react"
-import { ChevronDown, ExternalLink, Music2, RefreshCw, X } from "lucide-react"
+import {
+  ChevronDown,
+  ExternalLink,
+  Music2,
+  Pause,
+  Play,
+  RefreshCw,
+  X,
+} from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
@@ -61,7 +69,7 @@ export function LyricsPanel({
   variant = "sheet",
 }: LyricsPanelProps) {
   const inline = variant === "inline"
-  const { songs, currentIndex } = usePlayer()
+  const { songs, currentIndex, isPlaying, toggle } = usePlayer()
   const song = currentIndex !== null ? songs[currentIndex] : undefined
   const meta = useTrackMetadata(song?.id, Boolean(song), song?.modifiedTime)
   const title = song ? displayTitle(song, meta) : null
@@ -143,7 +151,11 @@ export function LyricsPanel({
           size="icon-sm"
           onClick={handleRefresh}
           disabled={refreshing}
-          aria-label="Atualizar letras"
+          aria-label={
+            updatedAt
+              ? `Atualizar letras (última vez ${formatRelative(updatedAt)})`
+              : "Atualizar letras"
+          }
           title={
             updatedAt
               ? `Última atualização ${formatRelative(updatedAt)}`
@@ -153,6 +165,24 @@ export function LyricsPanel({
         >
           <RefreshCw className={cn("size-4", refreshing && "animate-spin")} />
         </Button>
+        {/* On phones the sheet covers every control: pausing shouldn't
+            mean closing the lyrics first. The desktop panel keeps the
+            player bar in view, so it doesn't need one. */}
+        {!inline && song ? (
+          <Button
+            type="button"
+            size="icon"
+            onClick={toggle}
+            aria-label={isPlaying ? "Pausar" : "Reproduzir"}
+            className="touch-target rounded-full bg-white text-black hover:bg-white/90"
+          >
+            {isPlaying ? (
+              <Pause className="size-4 fill-current" />
+            ) : (
+              <Play className="size-4 translate-x-px fill-current" />
+            )}
+          </Button>
+        ) : null}
       </header>
 
       <div

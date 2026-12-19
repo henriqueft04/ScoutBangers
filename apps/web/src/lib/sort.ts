@@ -23,7 +23,7 @@ export function newestFirst(songs: readonly Song[]): Song[] {
 }
 
 export const SORT_LABEL: Record<SortMode, string> = {
-  default: "Predefinido",
+  default: "Ordem da Drive",
   title: "Título A–Z",
   artist: "Artista A–Z",
   album: "Álbum A–Z",

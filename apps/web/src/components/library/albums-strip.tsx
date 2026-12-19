@@ -77,7 +77,7 @@ export function AlbumsStrip({
       </h2>
       <ul
         role="list"
-        className="-mx-3 flex snap-x scroll-pl-3 gap-3 overflow-x-auto px-3 pt-1.5 pb-1 md:mx-0 md:scroll-pl-0 md:px-0 [&::-webkit-scrollbar]:hidden"
+        className="-mx-3 flex snap-x scroll-pl-3 gap-3 overflow-x-auto px-3 pt-1.5 pb-1 md:mx-0 md:scroll-pl-0 md:px-0 scrollbar-touch-hidden"
       >
         {albums.map((album) => (
           <AlbumCard

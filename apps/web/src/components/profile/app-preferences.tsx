@@ -90,32 +90,64 @@ export function AppPreferences() {
         </span>
       </button>
 
-      <button
-        type="button"
-        onClick={() => void reload()}
-        disabled={loading}
-        className="border-border hover:bg-accent/40 flex min-h-12 w-full items-center gap-3 border-t px-4 py-2.5 text-left transition-colors disabled:opacity-60"
-      >
-        {loading ? (
-          <Loader2 className="text-muted-foreground size-4 shrink-0 animate-spin" />
-        ) : (
-          <RefreshCw className="text-muted-foreground size-4 shrink-0" />
-        )}
-        <span className="flex flex-1 flex-col">
-          <span className="text-foreground text-sm font-medium">
-            Atualizar músicas
+      {/* Admins get one row that syncs the Drive and then reloads, so
+          there aren't two near-identical "update" actions side by side. */}
+      {isAdmin ? (
+        <button
+          type="button"
+          onClick={() => void handleSync()}
+          disabled={syncing || loading}
+          className="border-border hover:bg-accent/40 flex min-h-12 w-full items-center gap-3 border-t px-4 py-2.5 text-left transition-colors disabled:opacity-60"
+        >
+          {syncing || loading ? (
+            <Loader2 className="text-muted-foreground size-4 shrink-0 animate-spin" />
+          ) : (
+            <CloudDownload className="text-muted-foreground size-4 shrink-0" />
+          )}
+          <span className="flex flex-1 flex-col">
+            <span className="text-foreground text-sm font-medium">
+              Atualizar músicas
+            </span>
+            <span
+              className={cn(
+                "text-xs",
+                syncError ? "text-destructive" : "text-muted-foreground"
+              )}
+            >
+              {syncError ?? "Sincroniza a drive e vai buscar as faixas novas."}
+            </span>
           </span>
-          <span className="text-muted-foreground text-xs">
-            Vai buscar as faixas novas da drive.
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => void reload()}
+          disabled={loading}
+          className="border-border hover:bg-accent/40 flex min-h-12 w-full items-center gap-3 border-t px-4 py-2.5 text-left transition-colors disabled:opacity-60"
+        >
+          {loading ? (
+            <Loader2 className="text-muted-foreground size-4 shrink-0 animate-spin" />
+          ) : (
+            <RefreshCw className="text-muted-foreground size-4 shrink-0" />
+          )}
+          <span className="flex flex-1 flex-col">
+            <span className="text-foreground text-sm font-medium">
+              Atualizar músicas
+            </span>
+            <span className="text-muted-foreground text-xs">
+              Vai buscar as faixas novas da drive.
+            </span>
           </span>
-        </span>
-      </button>
+        </button>
+      )}
 
+      {/* Phones have "Instalar" in the header; desktop has no header
+          button, so the row stays there. */}
       {!installed ? (
         <button
           type="button"
           onClick={() => void handleInstall()}
-          className="border-border hover:bg-accent/40 flex min-h-12 w-full items-center gap-3 border-t px-4 py-2.5 text-left transition-colors"
+          className="border-border hover:bg-accent/40 hidden min-h-12 w-full items-center gap-3 border-t px-4 py-2.5 text-left transition-colors lg:flex"
         >
           <Download className="text-muted-foreground size-4 shrink-0" />
           <span className="flex flex-1 flex-col">
@@ -130,39 +162,17 @@ export function AppPreferences() {
       ) : null}
 
       {isAdmin ? (
-        // On phones the header has no room for admin tools; desktop keeps
-        // them in the header as well.
-        <>
-          <button
-            type="button"
-            onClick={() => void handleSync()}
-            disabled={syncing || loading}
-            className="border-border hover:bg-accent/40 flex min-h-12 w-full items-center gap-3 border-t px-4 py-2.5 text-left transition-colors disabled:opacity-60 lg:hidden"
-          >
-            {syncing ? (
-              <Loader2 className="text-primary size-4 shrink-0 animate-spin" />
-            ) : (
-              <CloudDownload className="text-primary size-4 shrink-0" />
-            )}
-            <span className="flex flex-1 flex-col">
-              <span className="text-foreground text-sm font-medium">
-                Sincronizar Drive
-              </span>
-              {syncError ? (
-                <span className="text-destructive text-xs">{syncError}</span>
-              ) : null}
-            </span>
-          </button>
-          <Link
-            to="/admin"
-            className="border-border hover:bg-accent/40 flex min-h-12 w-full items-center gap-3 border-t px-4 py-2.5 text-left transition-colors lg:hidden"
-          >
-            <ShieldAlert className="text-primary size-4 shrink-0" />
-            <span className="text-foreground flex-1 text-sm font-medium">
-              Painel de admin
-            </span>
-          </Link>
-        </>
+        // On phones the header has no room for the admin panel link;
+        // desktop has it in the header.
+        <Link
+          to="/admin"
+          className="border-border hover:bg-accent/40 flex min-h-12 w-full items-center gap-3 border-t px-4 py-2.5 text-left transition-colors lg:hidden"
+        >
+          <ShieldAlert className="text-primary size-4 shrink-0" />
+          <span className="text-foreground flex-1 text-sm font-medium">
+            Painel de admin
+          </span>
+        </Link>
       ) : null}
 
       <InstallDialog

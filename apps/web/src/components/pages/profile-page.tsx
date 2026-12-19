@@ -1,26 +1,25 @@
 import * as React from "react"
-import { Clock, Compass, Heart, Info, Loader2, LogOut, Medal, Trophy } from "lucide-react"
+import { Clock, Heart, Info, Loader2, Medal, Settings, Trophy } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
-import { cn } from "@workspace/ui/lib/utils"
 
 import { SignInDialog } from "@/components/auth/sign-in-dialog"
 import { EmptyState } from "@/components/library/empty-state"
 import { ImageCropper } from "@/components/profile/image-cropper"
 import { ListenerBadges } from "@/components/profile/listener-badges"
 import { ListeningStats } from "@/components/profile/listening-stats"
+import { PrivacySection } from "@/components/profile/privacy-section"
+import { ProfileTops } from "@/components/profile/profile-tops"
 import { ProfileEditSection } from "@/components/profile/profile-edit-section"
 import { ProfileHeader } from "@/components/profile/profile-header"
 import { AppPreferences } from "@/components/profile/app-preferences"
+import { SettingsSheet } from "@/components/profile/settings-sheet"
 import { StorageSection } from "@/components/profile/storage-section"
-import { TopList } from "@/components/profile/top-list"
 import { WrappedBanner } from "@/components/wrapped/wrapped-banner"
 import { useAuth } from "@/hooks/useAuth"
 import { useTopStats, useUserListeningStats } from "@/hooks/useTopStats"
 import { useUserBadges } from "@/hooks/useUserBadges"
-import { useTour } from "@/hooks/useTour"
-import { artistHref } from "@/lib/artists"
 import {
   AVATAR_SIZE,
   BANNER_HEIGHT,
@@ -30,11 +29,11 @@ import {
 } from "@/lib/avatar-upload"
 import { formatJoinDate } from "@/lib/format-date"
 import { supabase, supabaseConfigured } from "@/lib/supabase"
+import { PageTitle } from "@/components/common/page-title"
 
 export function ProfilePage() {
-  const { user, profile, loading: authLoading, signOut, refreshProfile } =
+  const { user, profile, loading: authLoading, refreshProfile } =
     useAuth()
-  const { start: startTour } = useTour()
   const { topSongs, topArtists } = useTopStats(user?.id ?? null, {
     refetchOnVisibility: true,
   })
@@ -43,8 +42,7 @@ export function ProfilePage() {
   })
   const badgeCounts = useUserBadges(user?.id ?? null)
   const [signInOpen, setSignInOpen] = React.useState(false)
-  const [savingPrivacy, setSavingPrivacy] = React.useState(false)
-  const [savingBadges, setSavingBadges] = React.useState(false)
+  const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [uploadingAvatar, setUploadingAvatar] = React.useState(false)
   const [uploadingBanner, setUploadingBanner] = React.useState(false)
   const [imageError, setImageError] = React.useState<string | null>(null)
@@ -108,37 +106,6 @@ export function ProfilePage() {
     if (file) setPendingCrop({ kind: "banner", file })
   }
 
-  const shareActivity = profile?.share_activity ?? true
-  const showBadges = profile?.show_badges ?? true
-  const hasAnyBadges =
-    (badgeCounts?.gold ?? 0) +
-      (badgeCounts?.silver ?? 0) +
-      (badgeCounts?.bronze ?? 0) >
-    0
-
-  const togglePrivacy = async () => {
-    if (!supabase || !user) return
-    setSavingPrivacy(true)
-    const next = !shareActivity
-    await supabase
-      .from("profiles")
-      .update({ share_activity: next })
-      .eq("id", user.id)
-    await refreshProfile()
-    setSavingPrivacy(false)
-  }
-
-  const toggleBadges = async () => {
-    if (!supabase || !user) return
-    setSavingBadges(true)
-    const next = !showBadges
-    await supabase
-      .from("profiles")
-      .update({ show_badges: next })
-      .eq("id", user.id)
-    await refreshProfile()
-    setSavingBadges(false)
-  }
 
   if (authLoading) {
     return (
@@ -151,9 +118,9 @@ export function ProfilePage() {
   if (!user) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 pt-6 md:px-6">
-        <h1 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
+        <PageTitle>
           Perfil
-        </h1>
+        </PageTitle>
         {supabaseConfigured ? (
           <section className="border-border bg-card flex flex-col gap-4 rounded-xl border p-5">
             <div className="flex flex-col gap-1">
@@ -236,11 +203,11 @@ export function ProfilePage() {
             type="button"
             variant="ghost"
             size="sm"
-            onClick={signOut}
+            onClick={() => setSettingsOpen(true)}
             className="text-muted-foreground hover:text-foreground"
           >
-            <LogOut className="size-3.5" />
-            Terminar sessão
+            <Settings className="size-3.5" />
+            Definições
           </Button>
         }
       />
@@ -294,147 +261,26 @@ export function ProfilePage() {
 
         <ProfileEditSection />
 
-      <section className="border-border bg-card rounded-md border p-4">
-        <h3 className="text-muted-foreground mb-2 text-xs font-medium">
-          Tutorial
-        </h3>
-        <div className="flex items-center justify-between gap-3">
-          <span className="flex flex-col">
-            <span className="text-foreground text-sm font-medium">
-              Passeio guiado
-            </span>
-            <span className="text-muted-foreground text-xs">
-              Volta a ver a apresentação interativa das funcionalidades da app.
-            </span>
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => startTour("main")}
-            className="shrink-0"
-          >
-            <Compass className="size-4" />
-            Iniciar
-          </Button>
-        </div>
-      </section>
-
-      <section className="border-border bg-card flex flex-col gap-4 rounded-md border p-4">
-        <h3 className="text-muted-foreground text-xs font-medium">
-          Privacidade
-        </h3>
-        <button
-          type="button"
-          onClick={togglePrivacy}
-          disabled={savingPrivacy}
-          className="flex w-full items-center justify-between gap-3 text-left"
-          aria-pressed={shareActivity}
-        >
-          <span className="flex flex-col">
-            <span className="text-foreground text-sm font-medium">
-              Partilhar a minha atividade
-            </span>
-            <span className="text-muted-foreground text-xs">
-              {shareActivity
-                ? "Os amigos conseguem ver o que estás a ouvir."
-                : "Oculto — as tuas reproduções continuam a contar, mas ninguém as vê."}
-            </span>
-          </span>
-          <span
-            role="presentation"
-            className={cn(
-              "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
-              shareActivity ? "bg-primary" : "bg-muted",
-              savingPrivacy && "opacity-60"
-            )}
-          >
-            <span
-              className={cn(
-                "bg-background size-5 rounded-full shadow transition-transform",
-                shareActivity ? "translate-x-5" : "translate-x-0.5"
-              )}
-            />
-          </span>
-        </button>
-
-        {hasAnyBadges ? (
-          <button
-            type="button"
-            onClick={toggleBadges}
-            disabled={savingBadges}
-            className="flex w-full items-center justify-between gap-3 text-left"
-            aria-pressed={showBadges}
-          >
-            <span className="flex flex-col">
-              <span className="text-foreground text-sm font-medium">
-                Mostrar distinções no perfil
-              </span>
-              <span className="text-muted-foreground text-xs">
-                {showBadges
-                  ? "As tuas distinções semanais aparecem no teu perfil público."
-                  : "Ocultas — continuas a ganhá-las, mas mais ninguém as vê."}
-              </span>
-            </span>
-            <span
-              role="presentation"
-              className={cn(
-                "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
-                showBadges ? "bg-primary" : "bg-muted",
-                savingBadges && "opacity-60"
-              )}
-            >
-              <span
-                className={cn(
-                  "bg-background size-5 rounded-full shadow transition-transform",
-                  showBadges ? "translate-x-5" : "translate-x-0.5"
-                )}
-              />
-            </span>
-          </button>
-        ) : null}
-      </section>
 
       <ListenerBadges userId={user.id} counts={badgeCounts} />
 
       <ListeningStats stats={listeningStats} />
 
-      <StorageSection />
-
-      <AppPreferences />
-
-      <TopList
-        title="Top 5 músicas"
-        items={
-          topSongs?.map((song) => ({
-            id: song.id,
-            label: song.title,
-            count: song.playCount,
-          })) ?? null
-        }
-        emptyMessage="Ainda nada — ouve umas músicas para veres o teu top."
+      <ProfileTops
+        topSongs={topSongs}
+        topArtists={topArtists}
+        emptySongsMessage="Ainda nada — ouve umas músicas para veres o teu top."
+        emptyArtistsMessage="Ainda não há reproduções de artistas registadas."
       />
 
-      <TopList
-        title="Top 5 artistas"
-        items={
-          topArtists?.map((artist) => ({
-            id: artist.name,
-            label: artist.name,
-            count: artist.playCount,
-            href: artistHref(artist.name),
-          })) ?? null
-        }
-        emptyMessage="Ainda não há reproduções de artistas registadas."
-      />
+      <PrivacySection />
 
-        <Link
-          to="/sobre"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 self-start text-sm"
-        >
-          <Info className="size-4" />
-          Sobre o ScoutBangers
-        </Link>
       </div>
+
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+      />
     </div>
   )
 }

@@ -2,21 +2,17 @@ import * as React from "react"
 import {
   ArrowLeft,
   Camera,
-  Check,
-  CloudDownload,
   Globe,
   Loader2,
   Lock,
   MoreVertical,
   Pencil,
   Plus,
-  Share2,
   UserPlus,
 } from "lucide-react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
-import { cn } from "@workspace/ui/lib/utils"
 
 import { CellularDownloadDialog } from "@/components/library/cellular-download-dialog"
 import { EmptyState } from "@/components/library/empty-state"
@@ -49,7 +45,6 @@ import {
 } from "@/lib/avatar-upload"
 import { friendlyError } from "@/lib/api-error"
 import { toast } from "@/lib/toast"
-import { formatBytes } from "@/lib/format"
 import { shareUrl } from "@/lib/share"
 import {
   getCached,
@@ -62,7 +57,7 @@ import {
   removeCollaborator,
   type Collaborator,
 } from "@/lib/playlist-collaborators"
-import { FAVORITES_PLAYLIST_NAME } from "@/lib/playlist-saves"
+import { FAVORITES_PLAYLIST_NAME, playlistDisplayName } from "@/lib/playlist-saves"
 import { supabase } from "@/lib/supabase"
 
 interface PlaylistDetail {
@@ -576,7 +571,7 @@ export function PlaylistDetailPage() {
             </form>
           ) : (
             <h1 className="text-foreground text-2xl font-bold tracking-tight break-words md:text-3xl">
-              {playlist?.name ?? "Playlist"}
+              {playlist ? playlistDisplayName(playlist.name) : "Playlist"}
             </h1>
           )}
           {playlist && owner?.id === playlist.owner_id ? (
@@ -655,50 +650,8 @@ export function PlaylistDetailPage() {
                 ownerId={playlist.owner_id}
                 isPublic={playlist.is_public}
               />
-              {playlistSongs.length > 0 ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={
-                    fullyOffline
-                      ? "Playlist disponível offline"
-                      : `Transferir playlist (${formatBytes(offlineTargetBytes)})`
-                  }
-                  onClick={requestOfflineDownload}
-                  disabled={Boolean(offlineDownloading) || fullyOffline}
-                  className={cn(
-                    "text-muted-foreground hover:text-foreground",
-                    fullyOffline && "text-primary"
-                  )}
-                >
-                  {offlineDownloading ? (
-                    <Loader2 className="size-5 animate-spin" />
-                  ) : fullyOffline ? (
-                    <Check className="size-5" />
-                  ) : (
-                    <CloudDownload className="size-5" />
-                  )}
-                </Button>
-              ) : null}
-              {playlist.is_public ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={
-                    linkCopied ? "Link copiado" : "Partilhar playlist"
-                  }
-                  onClick={handleCopyLink}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  {linkCopied ? (
-                    <Check className="size-5" />
-                  ) : (
-                    <Share2 className="size-5" />
-                  )}
-                </Button>
-              ) : null}
+              {/* Share and download live in ⋮ ("Mais opções"), so the
+                  toolbar keeps to saving, inviting and playing. */}
               {canEdit && !isFavoritesList ? (
                 <Button
                   type="button"

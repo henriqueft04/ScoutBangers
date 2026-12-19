@@ -5,15 +5,15 @@ import { Link, useNavigate, useParams } from "react-router-dom"
 import { EmptyState } from "@/components/library/empty-state"
 import { ListenerBadges } from "@/components/profile/listener-badges"
 import { ListeningStats } from "@/components/profile/listening-stats"
+import { ProfileTops } from "@/components/profile/profile-tops"
 import { ProfileHeader } from "@/components/profile/profile-header"
-import { TopList } from "@/components/profile/top-list"
 import { useAuth } from "@/hooks/useAuth"
 import { useTopStats, useUserListeningStats } from "@/hooks/useTopStats"
 import { useUserBadges } from "@/hooks/useUserBadges"
 import { friendlyError, isUuid } from "@/lib/api-error"
-import { artistHref } from "@/lib/artists"
 import { formatJoinDate } from "@/lib/format-date"
 import { supabase, supabaseConfigured } from "@/lib/supabase"
+import { playlistDisplayName } from "@/lib/playlist-saves"
 
 interface PublicProfile {
   id: string
@@ -224,35 +224,18 @@ export function PublicProfilePage() {
 
       <ListeningStats stats={listeningStats} />
 
-      <TopList
-        title="Top 5 músicas"
-        items={
-          topSongs?.map((song) => ({
-            id: song.id,
-            label: song.title,
-            count: song.playCount,
-          })) ?? null
-        }
-        emptyMessage="Ainda não há reproduções."
+      <ProfileTops
+        topSongs={topSongs}
+        topArtists={topArtists}
+        emptySongsMessage="Ainda não há reproduções."
+        emptyArtistsMessage="Ainda não há reproduções de artistas."
       />
 
-      <TopList
-        title="Top 5 artistas"
-        items={
-          topArtists?.map((artist) => ({
-            id: artist.name,
-            label: artist.name,
-            count: artist.playCount,
-            href: artistHref(artist.name),
-          })) ?? null
-        }
-        emptyMessage="Ainda não há reproduções de artistas."
-      />
 
       <section className="flex flex-col gap-2">
-        <h3 className="text-muted-foreground text-xs font-medium">
+        <h2 className="text-muted-foreground text-xs font-medium">
           Playlists públicas
-        </h3>
+        </h2>
         {playlists === null ? (
           <Loader2 className="text-muted-foreground size-4 animate-spin" />
         ) : playlists.length === 0 ? (
@@ -269,7 +252,7 @@ export function PublicProfilePage() {
                 >
                   <span className="text-foreground flex items-center gap-2 text-sm font-medium">
                     <ListMusic className="text-muted-foreground size-4" />
-                    {playlist.name}
+                    {playlistDisplayName(playlist.name)}
                   </span>
                   <span className="text-muted-foreground text-xs">
                     {playlist.song_count}{" "}

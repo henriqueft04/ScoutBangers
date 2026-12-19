@@ -82,9 +82,15 @@ export function ListenerBadges({ userId, counts }: ListenerBadgesProps) {
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-muted-foreground text-xs font-medium">
-        Distinções
-      </h3>
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-muted-foreground text-xs font-medium">
+          Distinções
+        </h2>
+        {/* The chips alone ("1.º ×6") didn't say what was counted. */}
+        <p className="text-muted-foreground text-xs">
+          Semanas no pódio dos ouvintes e músicas enviadas. Toca para ver.
+        </p>
+      </div>
       {uploadCount > 0 && (
         <div>
           <button
@@ -94,11 +100,11 @@ export function ListenerBadges({ userId, counts }: ListenerBadgesProps) {
             aria-label="Ver informação sobre badge de uploads"
           >
             <Music className="size-4 text-primary" />
-            <span className="text-foreground text-sm font-medium">
-              Uploads
+            <span className="text-foreground text-sm font-medium tabular-nums">
+              {uploadCount}
             </span>
             <span className="text-muted-foreground text-xs">
-              ×{uploadCount}
+              {uploadCount === 1 ? "música enviada" : "músicas enviadas"}
             </span>
           </button>
         </div>
@@ -121,12 +127,12 @@ export function ListenerBadges({ userId, counts }: ListenerBadgesProps) {
                 ) : (
                   <Medal className={cn("size-4", tier.color)} />
                 )}
-                <span className="text-foreground truncate text-sm font-medium">
+                <span className="text-foreground text-sm font-medium tabular-nums">
+                  {tier.count}×
+                </span>
+                <span className="text-muted-foreground truncate text-xs">
                   {tier.rank}.º
                   <span className="max-[400px]:hidden"> lugar</span>
-                </span>
-                <span className="text-muted-foreground text-xs tabular-nums">
-                  ×{tier.count}
                 </span>
               </button>
             </li>

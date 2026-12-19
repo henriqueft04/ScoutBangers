@@ -1,6 +1,6 @@
 import * as React from "react"
 import { useNavigate } from "react-router-dom"
-import { Upload, X, FileAudio, ImageIcon, Check } from "lucide-react"
+import { Upload, X, FileAudio, ImageIcon, Check, Loader2 } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -8,8 +8,10 @@ import { cn } from "@workspace/ui/lib/utils"
 import { SignInDialog } from "@/components/auth/sign-in-dialog"
 import { ImageCropper } from "@/components/profile/image-cropper"
 import { toCoverFile } from "@/lib/cover-file"
+import { formatBytes } from "@/lib/format"
 import { useAuth } from "@/hooks/useAuth"
 import { supabase } from "@/lib/supabase"
+import { PageTitle } from "@/components/common/page-title"
 
 /**
  * Audio tags, link-preview crawlers and lock screens only reliably handle
@@ -40,6 +42,28 @@ async function normalizeCover(file: File): Promise<File> {
   }
 }
 
+type FieldErrors = Partial<
+  Record<"title" | "artist" | "audio" | "cover", string>
+>
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null
+  return (
+    <p id={id} className="text-destructive text-xs">
+      {message}
+    </p>
+  )
+}
+
+/** Keeps the phone screen on during an upload; best effort. */
+async function requestWakeLock(): Promise<WakeLockSentinel | null> {
+  try {
+    return (await navigator.wakeLock?.request("screen")) ?? null
+  } catch {
+    return null
+  }
+}
+
 export function SubmitPage() {
   const navigate = useNavigate()
   const { session } = useAuth()
@@ -58,23 +82,43 @@ export function SubmitPage() {
   const [coverToCrop, setCoverToCrop] = React.useState<File | null>(null)
   
   const [isSubmitting, setIsSubmitting] = React.useState(false)
-  const [error, setError] = React.useState<string | null>(null)
+  // Which upload step is running, shown on the button: uploads over
+  // mobile data take a while and a bare "A enviar…" looked frozen.
+  const [step, setStep] = React.useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = React.useState<FieldErrors>({})
 
   const [feedback, setFeedback] = React.useState<{isOpen: boolean, isSuccess: boolean, title: string, message: string} | null>(null)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!session?.user.id) return
-    if (!title || !artist || !audioFile || !coverFile) {
-      setError("Por favor, preenche todos os campos obrigatórios e adiciona o ficheiro de áudio e a capa.")
+    const missing: FieldErrors = {
+      title: title.trim() ? undefined : "Falta o título.",
+      artist: artist.trim() ? undefined : "Falta o artista.",
+      audio: audioFile ? undefined : "Escolhe o ficheiro de áudio.",
+      cover: coverFile ? undefined : "Escolhe uma capa.",
+    }
+    setFieldErrors(missing)
+    const firstInvalid = (["title", "artist", "audio", "cover"] as const).find(
+      (field) => missing[field]
+    )
+    if (firstInvalid || !audioFile || !coverFile) {
+      const focusId =
+        firstInvalid === "audio"
+          ? "audio-pick"
+          : firstInvalid === "cover"
+            ? "cover-pick"
+            : firstInvalid
+      if (focusId) document.getElementById(focusId)?.focus()
       return
     }
 
     setIsSubmitting(true)
-    setError(null)
+    const wakeLock = await requestWakeLock()
 
     try {
       // 1. Upload audio
+      setStep(`A enviar áudio (${formatBytes(audioFile.size)})… 1/3`)
       const safeName = `${artist} - ${title}`.replace(/[^a-z0-9 _-]/gi, '').trim().replace(/\s+/g, '_')
       
       const audioExt = audioFile.name.split('.').pop()
@@ -86,16 +130,18 @@ export function SubmitPage() {
       if (audioError) throw audioError
 
       // 2. Upload cover
+      setStep("A enviar capa… 2/3")
       const cover = await normalizeCover(coverFile)
       const coverExt = cover.name.split('.').pop()
       const coverPath = `${session.user.id}/${Date.now()}_${safeName}_cover.${coverExt}`
       const { error: coverError } = await supabase!.storage
         .from("submissions")
         .upload(coverPath, cover)
-      
+
       if (coverError) throw coverError
 
       // 3. Insert into song_submissions
+      setStep("A guardar… 3/3")
       const { error: dbError } = await supabase!.from("song_submissions").insert({
         user_id: session.user.id,
         title,
@@ -116,6 +162,8 @@ export function SubmitPage() {
       setFeedback({ isOpen: true, isSuccess: false, title: "Erro no envio", message: "Ocorreu um erro ao enviar a música. Tenta novamente." })
     } finally {
       setIsSubmitting(false)
+      setStep(null)
+      void wakeLock?.release().catch(() => undefined)
     }
   }
 
@@ -124,9 +172,7 @@ export function SubmitPage() {
       <div className="mx-auto w-full max-w-2xl">
         <div className="mb-8 flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Submeter Música
-            </h1>
+            <PageTitle>Submeter música</PageTitle>
             <p className="mt-2 text-sm text-muted-foreground">
               Adiciona uma nova música à plataforma. A música será analisada por um administrador antes de ficar disponível.
             </p>
@@ -144,14 +190,8 @@ export function SubmitPage() {
           </div>
         ) : null}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} noValidate className="space-y-6">
           <fieldset disabled={!signedIn} className="space-y-6 disabled:opacity-60">
-          {error && (
-            <div className="rounded-lg bg-destructive/10 p-4 text-sm text-destructive">
-              {error}
-            </div>
-          )}
-
           <div className="grid gap-6 sm:grid-cols-2">
             <div className="space-y-2">
               <label htmlFor="title" className="text-sm font-medium">
@@ -160,10 +200,15 @@ export function SubmitPage() {
               <Input
                 id="title"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setTitle(e.target.value)
+                  setFieldErrors((errors) => ({ ...errors, title: undefined }))
+                }}
                 placeholder="Ex: Em Família"
-                required
+                aria-invalid={Boolean(fieldErrors.title)}
+                aria-describedby={fieldErrors.title ? "title-error" : undefined}
               />
+              <FieldError id="title-error" message={fieldErrors.title} />
             </div>
             
             <div className="space-y-2">
@@ -173,10 +218,15 @@ export function SubmitPage() {
               <Input
                 id="artist"
                 value={artist}
-                onChange={(e) => setArtist(e.target.value)}
+                onChange={(e) => {
+                  setArtist(e.target.value)
+                  setFieldErrors((errors) => ({ ...errors, artist: undefined }))
+                }}
                 placeholder="Ex: 680 Santão"
-                required
+                aria-invalid={Boolean(fieldErrors.artist)}
+                aria-describedby={fieldErrors.artist ? "artist-error" : undefined}
               />
+              <FieldError id="artist-error" message={fieldErrors.artist} />
             </div>
           </div>
 
@@ -219,16 +269,19 @@ export function SubmitPage() {
 
           <div className="space-y-4 pt-4">
             <div className="flex flex-col gap-2">
-              <label className="text-sm font-medium">Ficheiro de Áudio (.mp3) *</label>
+              <label htmlFor="audio-pick" className="text-sm font-medium">Ficheiro de áudio (.mp3) *</label>
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 <Button
+                  id="audio-pick"
                   type="button"
                   variant="outline"
                   onClick={() => document.getElementById('audio-upload')?.click()}
+                  aria-invalid={Boolean(fieldErrors.audio)}
+                  aria-describedby={fieldErrors.audio ? "audio-error" : undefined}
                   className="w-full sm:w-auto shrink-0"
                 >
                   <FileAudio className="mr-2 size-4" />
-                  {audioFile ? "Alterar Áudio" : "Selecionar Áudio"}
+                  {audioFile ? "Alterar áudio" : "Selecionar áudio"}
                 </Button>
                 <input
                   id="audio-upload"
@@ -237,7 +290,10 @@ export function SubmitPage() {
                   className="hidden"
                   onChange={(e) => {
                     const file = e.target.files?.[0]
-                    if (file) setAudioFile(file)
+                    if (file) {
+                      setAudioFile(file)
+                      setFieldErrors((errors) => ({ ...errors, audio: undefined }))
+                    }
                   }}
                 />
                 {audioFile && (
@@ -249,19 +305,23 @@ export function SubmitPage() {
                   </div>
                 )}
               </div>
+              <FieldError id="audio-error" message={fieldErrors.audio} />
             </div>
 
             <div className="flex flex-col gap-2">
-              <label className="text-sm font-medium">Capa *</label>
+              <label htmlFor="cover-pick" className="text-sm font-medium">Capa *</label>
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 <Button
                   type="button"
                   variant="outline"
+                  id="cover-pick"
                   onClick={() => document.getElementById('cover-upload')?.click()}
+                  aria-invalid={Boolean(fieldErrors.cover)}
+                  aria-describedby={fieldErrors.cover ? "cover-error" : undefined}
                   className="w-full sm:w-auto shrink-0"
                 >
                   <ImageIcon className="mr-2 size-4" />
-                  {coverFile ? "Alterar Capa" : "Selecionar Capa"}
+                  {coverFile ? "Alterar capa" : "Selecionar capa"}
                 </Button>
                 <input
                   id="cover-upload"
@@ -277,12 +337,13 @@ export function SubmitPage() {
                 {coverFile && (
                   <div className="flex min-w-0 flex-1 items-center justify-between rounded-md bg-muted/50 px-3 py-2 text-sm">
                     <span className="truncate">{coverFile.name}</span>
-                    <button type="button" onClick={() => setCoverFile(null)} className="ml-2 shrink-0 text-muted-foreground hover:text-foreground">
+                    <button type="button" aria-label="Remover capa" onClick={() => setCoverFile(null)} className="ml-2 shrink-0 text-muted-foreground hover:text-foreground">
                       <X className="size-4" />
                     </button>
                   </div>
                 )}
               </div>
+              <FieldError id="cover-error" message={fieldErrors.cover} />
             </div>
           </div>
 
@@ -297,6 +358,7 @@ export function SubmitPage() {
               onConfirm={(blob) => {
                 setCoverFile(toCoverFile(blob))
                 setCoverToCrop(null)
+                setFieldErrors((errors) => ({ ...errors, cover: undefined }))
               }}
             />
           ) : null}
@@ -304,14 +366,22 @@ export function SubmitPage() {
           <div className="pt-6">
             <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={isSubmitting}>
               {isSubmitting ? (
-                <>A enviar…</>
+                <>
+                  <Loader2 className="mr-2 size-4 animate-spin" />
+                  <span aria-live="polite">{step ?? "A enviar…"}</span>
+                </>
               ) : (
                 <>
                   <Upload className="mr-2 size-4" />
-                  Submeter Música
+                  Submeter música
                 </>
               )}
             </Button>
+            {isSubmitting ? (
+              <p className="text-muted-foreground mt-2 text-xs">
+                Mantém esta página aberta até terminar.
+              </p>
+            ) : null}
           </div>
           </fieldset>
         </form>

@@ -16,6 +16,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { FavoriteButton } from "@/components/library/favorite-button"
 import { MarqueeText } from "@/components/library/marquee-text"
 import { SongArtwork } from "@/components/library/song-artwork"
+import { patchTone } from "@/lib/patch-tone"
 import { useArtworkTint } from "@/hooks/useArtworkTint"
 import { useLyrics } from "@/hooks/useLyrics"
 import { useShareLink } from "@/hooks/useShareLink"
@@ -29,6 +30,8 @@ import { BottomSheet } from "./bottom-sheet"
 import { DeviceButton } from "./device-button"
 import { DownloadButton } from "./download-button"
 import { JamButton } from "./jam-button"
+import { OneTimeHint } from "@/components/common/one-time-hint"
+
 import { JamStatus } from "./jam-status"
 import { LyricsCard } from "./lyrics-card"
 import { LyricsPanel } from "./lyrics-panel"
@@ -79,6 +82,12 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
   // The cover's colour washes down the top of the sheet; the posters are
   // vivid and a flat background wasted them. Thumb first: it's small.
   const tint = useArtworkTint(meta?.thumbUrl ?? meta?.pictureUrl)
+  // Songs with a generated cover wash the sheet in the cover's own tone.
+  const wash = tint
+    ? `rgb(${tint})`
+    : song && !meta?.pictureUrl
+      ? patchTone(displayTitle(song, meta))
+      : null
   const lyrics = useLyrics(song ? displayTitle(song, meta) : undefined)
   // The sheet scrolls (player on top, lyrics card below). Pull-to-close
   // and wheel-to-close only act from the top, so they never fight a scroll.
@@ -457,9 +466,9 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
       // Outer y = enter/exit travel; inner dragY = the finger. Kept
       // separate so a dismiss continues from wherever the drag let go.
       style={
-        tint
+        wash
           ? {
-              backgroundImage: `linear-gradient(to bottom, rgb(${tint} / 0.38) 0%, rgb(${tint} / 0.12) 45%, transparent 75%)`,
+              backgroundImage: `linear-gradient(to bottom, color-mix(in srgb, ${wash} 38%, transparent) 0%, color-mix(in srgb, ${wash} 12%, transparent) 45%, transparent 75%)`,
             }
           : undefined
       }
@@ -501,6 +510,16 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
       </header>
 
       <PlaybackErrorBanner />
+      {song ? (
+        <OneTimeHint
+          id="fullscreen-gestures"
+          touchOnly
+          className="mx-6 mb-2 bg-white/10 text-current/80"
+        >
+          Desliza a capa para os lados para mudar de música, ou o ecrã para
+          baixo para fechar.
+        </OneTimeHint>
+      ) : null}
 
       <div
         className={cn(
@@ -573,71 +592,87 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
               sliderClassName="w-auto min-w-0 flex-1"
             />
           ) : null}
-          {/* Mobile actions row: share | jam | story | heart | lyrics | queue */}
+          {/* Mobile actions row, each icon named underneath:
+              share | device | jam | story | heart | lyrics | queue */}
           {song ? (
-            <div className="flex items-center justify-between px-2 md:hidden">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Partilhar música"
-                onClick={handleShare}
-                data-tour-id="player-share"
-                className="touch-manipulation size-11"
-              >
-                {copied ? (
-                  <Check className="size-5" />
-                ) : (
-                  <Share2 className="size-5" />
-                )}
-              </Button>
-              <DeviceButton className="touch-manipulation size-11" />
-              <JamButton className="touch-manipulation size-11" />
-              {canShareImage() ? (
+            <div className="flex items-start px-1 md:hidden">
+              <LabeledAction label="Partilhar">
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label="Partilhar nas stories"
-                  onClick={handleShareStory}
-                  disabled={storyBusy}
+                  aria-label="Partilhar música"
+                  onClick={handleShare}
+                  data-tour-id="player-share"
                   className="touch-manipulation size-11"
                 >
-                  {storyBusy ? (
-                    <Loader2 className="size-5 animate-spin" />
+                  {copied ? (
+                    <Check className="size-5" />
                   ) : (
-                    <ImageUp className="size-5" />
+                    <Share2 className="size-5" />
                   )}
                 </Button>
+              </LabeledAction>
+              <LabeledAction label="Ouvir em">
+                <DeviceButton className="touch-manipulation size-11" />
+              </LabeledAction>
+              <LabeledAction label="Jam">
+                <JamButton className="touch-manipulation size-11" />
+              </LabeledAction>
+              {canShareImage() ? (
+                <LabeledAction label="Stories">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Partilhar nas stories"
+                    onClick={handleShareStory}
+                    disabled={storyBusy}
+                    className="touch-manipulation size-11"
+                  >
+                    {storyBusy ? (
+                      <Loader2 className="size-5 animate-spin" />
+                    ) : (
+                      <ImageUp className="size-5" />
+                    )}
+                  </Button>
+                </LabeledAction>
               ) : null}
-              <span data-tour-id="player-favorite" className="inline-flex">
-                <FavoriteButton
-                  songId={song.id}
-                  size="md"
-                  stopPropagation={false}
-                />
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={lyricsOpen ? "Fechar letra" : "Abrir letra"}
-                aria-pressed={lyricsOpen}
-                onClick={() => setLyricsOpen((v) => !v)}
-                data-tour-id="player-lyrics"
-                className={cn(
-                  "touch-manipulation",
-                  lyricsOpen && "text-primary"
-                )}
-              >
-                <FileText className="size-5" />
-              </Button>
-              <span data-tour-id="player-queue" className="inline-flex">
-                <QueueToggleButton
-                  open={queueOpen}
-                  onClick={() => setQueueOpen((v) => !v)}
-                />
-              </span>
+              <LabeledAction label="Guardar">
+                <span data-tour-id="player-favorite" className="inline-flex size-11 items-center justify-center">
+                  <FavoriteButton
+                    songId={song.id}
+                    size="md"
+                    stopPropagation={false}
+                  />
+                </span>
+              </LabeledAction>
+              <LabeledAction label="Letra">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={lyricsOpen ? "Fechar letra" : "Abrir letra"}
+                  aria-pressed={lyricsOpen}
+                  onClick={() => setLyricsOpen((v) => !v)}
+                  data-tour-id="player-lyrics"
+                  className={cn(
+                    "touch-manipulation size-11",
+                    lyricsOpen && "text-primary"
+                  )}
+                >
+                  <FileText className="size-5" />
+                </Button>
+              </LabeledAction>
+              <LabeledAction label="Fila">
+                <span data-tour-id="player-queue" className="inline-flex">
+                  <QueueToggleButton
+                    open={queueOpen}
+                    onClick={() => setQueueOpen((v) => !v)}
+                    sizeClass="size-11"
+                  />
+                </span>
+              </LabeledAction>
             </div>
           ) : null}
           {/* Desktop: share | device | jam, the volume slider in the middle, lyrics | queue */}
@@ -730,5 +765,30 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
     </motion.div>
     ) : null}
     </AnimatePresence>
+  )
+}
+
+/**
+ * An icon action with its name underneath, for the phone action row
+ * where seven bare icons were guesswork. Hides itself when the action
+ * renders nothing (e.g. no second device to play on).
+ */
+function LabeledAction({
+  label,
+  children,
+}: {
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col items-center gap-0.5 [&:not(:has(button))]:hidden">
+      {children}
+      <span
+        aria-hidden
+        className="text-muted-foreground max-w-full truncate text-[10.5px] leading-none"
+      >
+        {label}
+      </span>
+    </div>
   )
 }

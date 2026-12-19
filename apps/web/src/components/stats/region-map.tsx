@@ -164,6 +164,22 @@ export function RegionMap({ totals, unit, loading }: RegionMapProps) {
         })}
       </svg>
 
+      {/* Legend for the shading. */}
+      <div
+        aria-hidden
+        className="text-muted-foreground mx-auto flex w-full max-w-xs items-center gap-2 text-[11px]"
+      >
+        <span>Menos</span>
+        <span
+          className="h-1.5 flex-1 rounded-full"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, color-mix(in srgb, var(--primary) 12%, var(--card)), var(--primary))",
+          }}
+        />
+        <span>Mais</span>
+      </div>
+
       <div
         className="mx-auto flex w-full max-w-xs items-baseline gap-2 border-t pt-3"
         aria-live="polite"

@@ -6,10 +6,14 @@ import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import { cn } from "@workspace/ui/lib/utils"
 import { EmptyState } from "@/components/library/empty-state"
+import { SongArtwork } from "@/components/library/song-artwork"
+import { ConfirmDialog } from "@/components/profile/confirm-dialog"
+import { toast } from "@/lib/toast"
 import { useAuth } from "@/hooks/useAuth"
 import { supabase } from "@/lib/supabase"
 import { AdminBanners } from "./admin-banners"
 import { AdminSongsEditor } from "./admin-songs-editor"
+import { PageTitle } from "@/components/common/page-title"
 
 interface Submission {
   id: string
@@ -27,6 +31,13 @@ interface Submission {
     display_name: string | null
   }
 }
+
+const ADMIN_TABS = [
+  { value: "pending", label: "Pendentes" },
+  { value: "rejected", label: "Rejeitados" },
+  { value: "songs", label: "Músicas" },
+  { value: "banners", label: "Banners" },
+] as const
 
 function SubmissionRow({ 
   sub, 
@@ -80,9 +91,9 @@ function SubmissionRow({
                   className="size-14 rounded-md object-cover bg-muted border border-border/50 shadow-sm" 
                 />
               ) : (
-                <div className="size-14 rounded-md bg-muted flex items-center justify-center border border-border/50">
-                  <span className="text-[10px] text-muted-foreground uppercase tracking-wider">Sem img</span>
-                </div>
+                // While the signed URL loads, and for submissions without
+                // a cover: the same generated emblem the app will show.
+                <SongArtwork label={sub.title} className="size-14" />
               )}
             </div>
             <Button 
@@ -100,7 +111,14 @@ function SubmissionRow({
               {sub.title}
             </h4>
             <p className="text-sm text-muted-foreground break-words">
-              {sub.artist} {sub.album && `• ${sub.album}`} {sub.year && `• ${sub.year}`}
+              {[
+                sub.artist,
+                sub.album,
+                // "Rover Ibérico 2015 • 2015": skip a year the album already names.
+                sub.year && !sub.album?.includes(sub.year) ? sub.year : null,
+              ]
+                .filter(Boolean)
+                .join(" • ")}
             </p>
             {sub.genre && (
               <span className="mt-1 inline-block align-top rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary break-words max-w-full">
@@ -113,33 +131,38 @@ function SubmissionRow({
           </div>
         </div>
         
-        <div className="flex w-full sm:w-auto items-center flex-wrap gap-2 pt-4 sm:pt-0 border-t sm:border-0 border-border shrink-0">
-          <Button 
+        {/* One row: the quiet actions on the left, the decision on the
+            right, with Aprovar as the single filled button. */}
+        <div className="flex w-full sm:w-auto items-center gap-2 pt-4 sm:pt-0 border-t sm:border-0 border-border shrink-0">
+          <Button
             variant="ghost"
+            size="sm"
             onClick={() => setIsEditing(!isEditing)}
           >
-            {isEditing ? <X className="size-4" /> : <Edit3 className="size-4 mr-2" />}
-            {isEditing ? "Cancelar" : "Editar Meta"}
+            {isEditing ? <X className="size-4" /> : <Edit3 className="size-4" />}
+            {isEditing ? "Cancelar" : "Editar dados"}
           </Button>
-          {sub.status === "pending" && (
-            <Button 
-              variant="outline" 
-              className="flex-1 sm:flex-none bg-destructive/10 text-destructive hover:bg-destructive/20 border-destructive/20"
+          <div className="ml-auto flex items-center gap-2">
+            {sub.status === "pending" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                disabled={actionLoading === sub.id}
+                onClick={() => onReject(sub.id)}
+              >
+                Rejeitar
+              </Button>
+            )}
+            <Button
+              size="sm"
               disabled={actionLoading === sub.id}
-              onClick={() => onReject(sub.id)}
+              onClick={handleApprove}
             >
-              <X className="mr-2 size-4" />
-              Rejeitar
+              <Check className="size-4" />
+              {actionLoading === sub.id ? "A aprovar…" : "Aprovar"}
             </Button>
-          )}
-          <Button 
-            className="flex-1 sm:flex-none bg-success/10 text-success hover:bg-success/20 border-success/20 border"
-            disabled={actionLoading === sub.id}
-            onClick={handleApprove}
-          >
-            <Check className="mr-2 size-4" />
-            {actionLoading === sub.id ? "A aprovar..." : "Aprovar"}
-          </Button>
+          </div>
         </div>
       </div>
       
@@ -214,6 +237,18 @@ export function AdminPage() {
     }
   }, [profile, navigate, tab])
 
+  // Shown on the Pendentes tab from any tab, so a waiting submission
+  // is visible without opening it.
+  const [pendingCount, setPendingCount] = React.useState<number | null>(null)
+  React.useEffect(() => {
+    if (!profile?.is_admin || !supabase) return
+    void supabase
+      .from("song_submissions")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending")
+      .then(({ count }) => setPendingCount(count ?? null))
+  }, [profile?.is_admin])
+
   const [feedback, setFeedback] = React.useState<{isOpen: boolean, isSuccess: boolean, title: string, message: string} | null>(null)
 
   const fetchSubmissions = async () => {
@@ -272,7 +307,8 @@ export function AdminPage() {
       }
 
       setSubmissions(s => s.filter(x => x.id !== id))
-      setFeedback({ isOpen: true, isSuccess: true, title: "Sucesso!", message: "A música foi adicionada à plataforma com sucesso." })
+      setPendingCount((n) => (n === null ? n : Math.max(n - 1, 0)))
+      toast("Música aprovada", "Já está disponível na app.")
     } catch (err) {
       setFeedback({ isOpen: true, isSuccess: false, title: "Erro na Aprovação", message: err instanceof Error ? err.message : "Ocorreu um erro desconhecido." })
     } finally {
@@ -280,8 +316,10 @@ export function AdminPage() {
     }
   }
 
+  const [pendingReject, setPendingReject] = React.useState<Submission | null>(null)
+
   const handleReject = async (id: string) => {
-    if (!confirm("Tens a certeza que queres rejeitar esta submissão? (Será movida para a caixa de rejeitados por 7 dias)")) return
+    setPendingReject(null)
     setActionLoading(id)
     try {
       const { data: { session } } = await supabase!.auth.getSession()
@@ -299,7 +337,8 @@ export function AdminPage() {
       }
 
       setSubmissions(s => s.filter(x => x.id !== id))
-      setFeedback({ isOpen: true, isSuccess: true, title: "Rejeitada", message: "A música foi movida para os rejeitados." })
+      setPendingCount((n) => (n === null ? n : Math.max(n - 1, 0)))
+      toast("Submissão rejeitada", "Fica nos rejeitados durante 7 dias.")
     } catch (err) {
       setFeedback({ isOpen: true, isSuccess: false, title: "Erro na Rejeição", message: err instanceof Error ? err.message : "Ocorreu um erro desconhecido." })
     } finally {
@@ -371,39 +410,41 @@ export function AdminPage() {
       <div className="mx-auto w-full max-w-4xl">
         <div className="mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-border pb-6 gap-4">
           <div>
-            <h1 className="flex items-center text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              <ShieldAlert className="mr-3 size-8 text-primary" />
-              Painel de Administração
-            </h1>
+            <PageTitle className="items-center">
+              <ShieldAlert className="text-primary size-7 shrink-0" />
+              Painel de administração
+            </PageTitle>
             <p className="mt-2 text-sm text-muted-foreground">
               Aprova submissões ou edita os metadados das músicas.
             </p>
           </div>
-          <div className="flex w-full max-w-full overflow-x-auto bg-muted/50 p-1 rounded-lg sm:w-auto sm:shrink-0 [&::-webkit-scrollbar]:hidden">
-            <button
-              onClick={() => setTab("pending")}
-              className={`flex-1 whitespace-nowrap px-3 py-2 text-sm font-medium rounded-md transition-colors sm:flex-none sm:px-4 ${tab === "pending" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              Pendentes
-            </button>
-            <button
-              onClick={() => setTab("rejected")}
-              className={`flex-1 whitespace-nowrap px-3 py-2 text-sm font-medium rounded-md transition-colors sm:flex-none sm:px-4 ${tab === "rejected" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              Rejeitados
-            </button>
-            <button
-              onClick={() => setTab("songs")}
-              className={`flex-1 whitespace-nowrap px-3 py-2 text-sm font-medium rounded-md transition-colors sm:flex-none sm:px-4 ${tab === "songs" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              Músicas
-            </button>
-            <button
-              onClick={() => setTab("banners")}
-              className={`flex-1 whitespace-nowrap px-3 py-2 text-sm font-medium rounded-md transition-colors sm:flex-none sm:px-4 ${tab === "banners" ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              Banners
-            </button>
+          <div
+            role="tablist"
+            aria-label="Secções do painel"
+            className="grid w-full grid-cols-4 gap-1 rounded-lg bg-muted/50 p-1 sm:w-auto sm:shrink-0"
+          >
+            {ADMIN_TABS.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={tab === value}
+                onClick={() => setTab(value)}
+                className={cn(
+                  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-2 text-[13px] font-medium transition-colors sm:px-4 sm:text-sm",
+                  tab === value
+                    ? "bg-background shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {label}
+                {value === "pending" && pendingCount ? (
+                  <span className="bg-primary text-primary-foreground min-w-5 rounded-full px-1.5 text-[11px] leading-5 tabular-nums">
+                    {pendingCount}
+                  </span>
+                ) : null}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -430,7 +471,9 @@ export function AdminPage() {
                 key={sub.id} 
                 sub={sub} 
                 onApprove={handleApprove} 
-                onReject={handleReject}
+                onReject={(id) =>
+                  setPendingReject(submissions.find((x) => x.id === id) ?? null)
+                }
                 onPlay={togglePlay}
                 playingId={playingId}
                 actionLoading={actionLoading}
@@ -439,6 +482,16 @@ export function AdminPage() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={pendingReject !== null}
+        title="Rejeitar submissão"
+        description={`Rejeitar "${pendingReject?.title ?? ""}"? Fica nos rejeitados durante 7 dias.`}
+        confirmLabel="Rejeitar"
+        destructive
+        onCancel={() => setPendingReject(null)}
+        onConfirm={() => pendingReject && void handleReject(pendingReject.id)}
+      />
 
       {feedback && feedback.isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">

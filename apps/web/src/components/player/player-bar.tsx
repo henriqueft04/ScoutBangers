@@ -12,7 +12,7 @@ import { JamButton } from "./jam-button"
 import { MainControls } from "./main-controls"
 import { NowPlaying } from "./now-playing"
 import { PlaybackErrorBanner } from "./playback-error-banner"
-import { ProgressBar } from "./progress-bar"
+import { ProgressBar, ProgressLine } from "./progress-bar"
 import { QueueToggleButton } from "./queue-toggle-button"
 import { VolumeControl } from "./volume-control"
 
@@ -33,17 +33,18 @@ interface PlayerBarProps {
  * Sticky bottom player bar.
  *
  * Layout:
- * - Mobile: progress bar on top (full width), then a single row containing
- *   `[NowPlaying] [MainControls]`. Volume is hidden (phones use hardware).
+ * - Mobile: a hairline progress line on top, then one row with
+ *   `[NowPlaying] [shuffle play/pause repeat]`. Skipping, seeking and
+ *   volume live in the fullscreen player, so the title keeps its room.
  * - `md+`: 3-column grid `[NowPlaying] [Controls + Progress stacked] [Actions]`.
  *   The actions column sizes to its content, and sheds its secondary buttons
  *   (jam, share, lyrics, volume slider) below `xl` so it never outgrows its
  *   space and spills over the playback controls. They all live in the
  *   fullscreen player too.
  *
- * Tapping the artwork/title region expands the fullscreen player; an explicit
- * chevron button on the right does the same. The artist name within
- * NowPlaying is a link, so clicks there navigate instead.
+ * Tapping the artwork/title region expands the fullscreen player (on
+ * desktop an explicit chevron on the right does too). The artist name
+ * within NowPlaying is a link, so clicks there navigate instead.
  */
 export function PlayerBar({
   className,
@@ -65,16 +66,13 @@ export function PlayerBar({
     >
       <PlaybackErrorBanner />
 
-      {/* Mobile: thin progress bar without time labels at the very top. */}
-      <div className="px-3 pt-1 md:hidden">
-        <ProgressBar compact />
-      </div>
+      <ProgressLine className="md:hidden" />
 
       <div className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] md:gap-4 md:px-6 md:py-3">
         <NowPlaying onExpand={onExpand} />
 
         <div className="flex flex-col items-stretch gap-1">
-          <MainControls />
+          <MainControls minimalOnMobile />
           <ProgressBar className="hidden w-full md:flex" />
         </div>
 

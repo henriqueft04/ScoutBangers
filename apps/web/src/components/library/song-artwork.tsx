@@ -3,18 +3,7 @@ import { Music } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
-/** Three maroon tones so a run of cover-less songs doesn't read as one block. */
-const TONES = [
-  "var(--primary)",
-  "color-mix(in srgb, var(--primary) 78%, black)",
-  "color-mix(in srgb, var(--primary) 86%, white)",
-]
-
-function hash(text: string): number {
-  let h = 0
-  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0
-  return Math.abs(h)
-}
+import { patchTone } from "@/lib/patch-tone"
 
 /** "Ronda dos Quatro Caminhos" → "RQ"; ignores numbers and punctuation. */
 function initialsOf(label: string): string {
@@ -63,7 +52,7 @@ export function SongArtwork({
       style={
         text
           ? {
-              backgroundColor: TONES[hash(text) % TONES.length],
+              backgroundColor: patchTone(text),
               backgroundImage:
                 "radial-gradient(120% 90% at 18% 0%, rgb(255 255 255 / 0.16), transparent 60%), radial-gradient(90% 90% at 100% 100%, rgb(0 0 0 / 0.18), transparent 70%)",
             }

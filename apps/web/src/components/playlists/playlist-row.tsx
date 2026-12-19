@@ -3,6 +3,7 @@ import { Bookmark } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { PlaylistThumb } from "@/components/playlists/playlist-thumb"
+import { playlistDisplayName } from "@/lib/playlist-saves"
 
 interface PlaylistRowProps {
   id: string
@@ -46,7 +47,7 @@ export function PlaylistRow({
           <span className="flex min-w-0 flex-col">
             <span className="flex min-w-0 items-center gap-1.5">
               {icon}
-              <span className="truncate">{name}</span>
+              <span className="truncate">{playlistDisplayName(name)}</span>
             </span>
             {ownerName ? (
               <span className="text-muted-foreground truncate text-xs">

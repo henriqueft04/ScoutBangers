@@ -20,6 +20,7 @@ const AUDIO_HOST = "audio.scoutbangers.com"
 const PRECACHE = [
   "/",
   "/index.html",
+  "/theme-boot.js",
   "/manifest.webmanifest",
   "/icon-192.png",
   "/icon-512.png",

@@ -32,6 +32,7 @@ export function FavoriteButton({
   const { isFavorite, toggle, disabled } = useFavorites()
   const [signInOpen, setSignInOpen] = React.useState(false)
   const [addOpen, setAddOpen] = React.useState(false)
+  const [justLiked, setJustLiked] = React.useState(false)
   const fav = isFavorite(songId)
   // One small pop when a song is liked. Unliking stays instant: there's
   // nothing to celebrate.
@@ -57,6 +58,7 @@ export function FavoriteButton({
           // Favorite right away, then open the chooser so the user can undo
           // it or add the song to other playlists. An already-favorited
           // song just opens the chooser.
+          setJustLiked(!fav)
           if (!fav) {
             setPopping(true)
             void toggle(songId)
@@ -64,7 +66,7 @@ export function FavoriteButton({
           setAddOpen(true)
         }}
         className={cn(
-          "touch-manipulation inline-flex shrink-0 items-center justify-center rounded-full transition-[color,transform] duration-150 active:scale-90",
+          "touch-target touch-manipulation inline-flex shrink-0 items-center justify-center rounded-full transition-[color,transform] duration-150 active:scale-90",
           "focus-visible:ring-ring/40 focus-visible:ring-2 focus-visible:outline-none",
           buttonSize,
           fav
@@ -83,6 +85,7 @@ export function FavoriteButton({
       <AddToPlaylistDialog
         open={addOpen}
         songId={songId}
+        justFavorited={justLiked}
         onClose={() => setAddOpen(false)}
       />
     </>
