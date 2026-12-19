@@ -201,9 +201,13 @@ function readCache(): CachedPayload | null {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as CachedPayload
+    // A copy without the chords map predates them (or came from a bad
+    // response): treat it as missing so it's fetched again, otherwise the
+    // chords stay hidden until the next scheduled check.
     if (
       typeof parsed.fetchedAt === "number" &&
-      typeof parsed.songs === "object"
+      typeof parsed.songs === "object" &&
+      typeof parsed.chords === "object"
     ) {
       memoryCache = parsed
       return parsed

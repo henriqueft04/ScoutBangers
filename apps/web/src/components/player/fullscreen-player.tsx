@@ -333,6 +333,11 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
   // Gestures that start on an interactive control are ignored so taps and
   // the progress/volume sliders keep working.
   const touchStart = React.useRef<{ x: number; y: number; t: number } | null>(null)
+  // Whether the gesture began with the sheet scrolled to the top. Only then
+  // can it pull the sheet down: a swipe that scrolls back up to the top
+  // mid-gesture is a scroll, and counting it as a pull jumped the sheet
+  // down and left a gap above it.
+  const startedAtTop = React.useRef(false)
   const lastMove = React.useRef<{ x: number; y: number; t: number } | null>(null)
   const DISMISS_DISTANCE = 110
   const DISMISS_VELOCITY = 0.5 // px per ms
@@ -359,8 +364,9 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
     if (!touch) return
     touchStart.current = { x: touch.clientX, y: touch.clientY, t: event.timeStamp }
     lastMove.current = touchStart.current
+    startedAtTop.current = atTop()
     axis.current = null
-  }, [])
+  }, [atTop])
 
   const handleTouchMove = React.useCallback(
     (event: React.TouchEvent) => {
@@ -377,7 +383,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
       }
       if (axis.current === "y") {
         // Scrolled down: this vertical gesture is a scroll, not a pull.
-        dragY.set(atTop() ? Math.max(0, dy) : 0)
+        dragY.set(startedAtTop.current && atTop() ? Math.max(0, dy) : 0)
       } else artX.set(dx)
       lastMove.current = { x: touch.clientX, y: touch.clientY, t: event.timeStamp }
     },
@@ -426,6 +432,16 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
     [dragY, artX, songs.length, next, prev, onClose]
   )
 
+  // The browser can take a touch over (its own scroll, a system gesture)
+  // and cancel it without a touchend: settle back instead of leaving the
+  // sheet wherever the finger was.
+  const handleTouchCancel = React.useCallback(() => {
+    touchStart.current = null
+    axis.current = null
+    animate(dragY, 0, { type: "spring", stiffness: 500, damping: 40 })
+    animate(artX, 0, { type: "spring", stiffness: 500, damping: 38 })
+  }, [dragY, artX])
+
   // Wheel / trackpad: scrolling up past the top closes, the same motion
   // as pulling the sheet down. Deltas are summed per gesture (trackpad
   // momentum emits 30+ events in one flick). A gesture only counts if it
@@ -470,6 +486,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
       onWheel={handleWheel}
       className="bg-background fixed inset-0 z-40 flex flex-col shadow-[0_-12px_40px_-12px_rgb(0_0_0/0.35)]"
       // Outer y = enter/exit travel; inner dragY = the finger. Kept
