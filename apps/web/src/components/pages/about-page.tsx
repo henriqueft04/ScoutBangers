@@ -103,7 +103,7 @@ export function AboutPage() {
                 das palavras, como no Cancioneiro.
               </li>
               <li>
-                <strong className="text-foreground">Ouvir juntos (jam):</strong>{" "}
+                <strong className="text-foreground">Jam:</strong>{" "}
                 toca no ícone das pessoas no leitor para criar uma jam e
                 partilha o link. Quem entrar ouve a mesma música, ao mesmo
                 tempo, e qualquer pessoa pode pausar, saltar ou mudar de

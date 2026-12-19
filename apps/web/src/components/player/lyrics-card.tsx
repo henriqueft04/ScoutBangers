@@ -1,4 +1,4 @@
-import { Maximize2 } from "lucide-react"
+import { Guitar, Maximize2 } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -9,6 +9,8 @@ interface LyricsCardProps {
   /** Cover colour as "r g b" (see useArtworkTint); maroon when null. */
   tint: string | null
   onExpand: () => void
+  /** Opens the full lyrics with chords on; only for songs that have them. */
+  onChords?: () => void
   className?: string
 }
 
@@ -21,6 +23,7 @@ export function LyricsCard({
   lyrics,
   tint,
   onExpand,
+  onChords,
   className,
 }: LyricsCardProps) {
   return (
@@ -36,14 +39,26 @@ export function LyricsCard({
     >
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold">Letra</h2>
-        <button
-          type="button"
-          onClick={onExpand}
-          aria-label="Abrir letra completa"
-          className="flex size-9 items-center justify-center rounded-full bg-black/20 transition-[background-color,transform] duration-150 hover:bg-black/30 active:scale-[0.94]"
-        >
-          <Maximize2 className="size-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          {onChords ? (
+            <button
+              type="button"
+              onClick={onChords}
+              className="flex h-9 items-center gap-1.5 rounded-full bg-black/20 px-3 text-xs font-semibold transition-[background-color,transform] duration-150 hover:bg-black/30 active:scale-[0.96]"
+            >
+              <Guitar className="size-4" aria-hidden />
+              Acordes
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onExpand}
+            aria-label="Abrir letra completa"
+            className="flex size-9 items-center justify-center rounded-full bg-black/20 transition-[background-color,transform] duration-150 hover:bg-black/30 active:scale-[0.94]"
+          >
+            <Maximize2 className="size-4" />
+          </button>
+        </div>
       </div>
       <button
         type="button"

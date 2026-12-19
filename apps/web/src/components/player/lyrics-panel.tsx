@@ -21,6 +21,8 @@ import {
   lyricsLastUpdatedAt,
   parseChordLine,
   refreshLyrics,
+  readChordsPreference,
+  writeChordsPreference,
 } from "@/lib/lyrics"
 import { displayArtist, displayTitle } from "@/lib/song-display"
 
@@ -87,7 +89,6 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   )
 }
 
-const CHORDS_KEY = "scoutbangers:lyrics-chords"
 /**
  * Chord colour: a soft gold that reads on every lyrics surface (the
  * cover's tint or maroon, always dark enough for white text) and sits
@@ -95,13 +96,6 @@ const CHORDS_KEY = "scoutbangers:lyrics-chords"
  */
 const CHORD_INK = "#f6cf7e"
 
-function readChordsPref(): boolean {
-  try {
-    return localStorage.getItem(CHORDS_KEY) === "1"
-  } catch {
-    return false
-  }
-}
 
 /**
  * Lyrics with chords, laid out like the Cancioneiro: each chord line
@@ -180,16 +174,12 @@ export function LyricsPanel({
   const artist = song ? displayArtist(song, meta) : null
   const lyrics = useLyrics(title ?? undefined)
   const chordText = useChords(title ?? undefined)
-  const [chordsOn, setChordsOn] = React.useState(readChordsPref)
+  const [chordsOn, setChordsOn] = React.useState(readChordsPreference)
   const showChords = chordsOn && Boolean(chordText)
   const toggleChords = () => {
     const next = !chordsOn
     setChordsOn(next)
-    try {
-      localStorage.setItem(CHORDS_KEY, next ? "1" : "0")
-    } catch {
-      /* private mode: lasts this session */
-    }
+    writeChordsPreference(next)
   }
   const stanzas = React.useMemo(
     () => (lyrics ? lyrics.trim().split(/\n\s*\n/) : []),

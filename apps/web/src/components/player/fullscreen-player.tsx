@@ -18,7 +18,8 @@ import { MarqueeText } from "@/components/library/marquee-text"
 import { SongArtwork } from "@/components/library/song-artwork"
 import { patchTone } from "@/lib/patch-tone"
 import { useArtworkTint } from "@/hooks/useArtworkTint"
-import { useLyrics } from "@/hooks/useLyrics"
+import { useChords, useLyrics } from "@/hooks/useLyrics"
+import { writeChordsPreference } from "@/lib/lyrics"
 import { useShareLink } from "@/hooks/useShareLink"
 import { useTrackMetadata } from "@/hooks/useTrackMetadata"
 import { useConnect } from "@/hooks/useConnect"
@@ -96,6 +97,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
       ? patchTone(displayTitle(song, meta))
       : null
   const lyrics = useLyrics(song ? displayTitle(song, meta) : undefined)
+  const chords = useChords(song ? displayTitle(song, meta) : undefined)
   // The sheet scrolls (player on top, lyrics card below). Pull-to-close
   // and wheel-to-close only act from the top, so they never fight a scroll.
   const scrollerRef = React.useRef<HTMLDivElement>(null)
@@ -622,7 +624,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
               <LabeledAction label="Ouvir em">
                 <DeviceButton className="touch-manipulation size-11" />
               </LabeledAction>
-              <LabeledAction label="Ouvir juntos">
+              <LabeledAction label="Jam">
                 <JamButton className="touch-manipulation size-11" />
               </LabeledAction>
               {canShareImage() ? (
@@ -731,6 +733,14 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
             lyrics={lyrics}
             tint={tint}
             onExpand={() => setLyricsOpen(true)}
+            onChords={
+              chords
+                ? () => {
+                    writeChordsPreference(true)
+                    setLyricsOpen(true)
+                  }
+                : undefined
+            }
           />
         </div>
       ) : null}

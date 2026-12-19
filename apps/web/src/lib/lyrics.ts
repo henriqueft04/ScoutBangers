@@ -361,3 +361,22 @@ export function subscribeToLyrics(listener: () => void): () => void {
 export function lyricsLastUpdatedAt(): number | null {
   return readCache()?.fetchedAt ?? null
 }
+
+const CHORDS_PREF_KEY = "scoutbangers:lyrics-chords"
+
+/** Whether the person last left the lyrics chords switched on. */
+export function readChordsPreference(): boolean {
+  try {
+    return localStorage.getItem(CHORDS_PREF_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
+export function writeChordsPreference(on: boolean): void {
+  try {
+    localStorage.setItem(CHORDS_PREF_KEY, on ? "1" : "0")
+  } catch {
+    /* private mode: lasts this session */
+  }
+}
