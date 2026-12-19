@@ -1485,6 +1485,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     [getDeck, seekWhenReady]
   )
 
+  const getPosition = React.useCallback(
+    () => getDeck(activeDeckRef.current)?.currentTime ?? 0,
+    [getDeck]
+  )
+
   const setVolume = React.useCallback(
     (volume: number) => {
       const v = Math.max(0, Math.min(1, volume))
@@ -1694,6 +1699,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       next,
       prev,
       seek,
+      getPosition,
       setVolume,
       toggleMute,
       toggleShuffle,
@@ -1735,6 +1741,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       next,
       prev,
       seek,
+      getPosition,
       setVolume,
       toggleMute,
       toggleShuffle,
