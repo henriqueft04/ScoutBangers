@@ -218,7 +218,7 @@ export function SongRow({
           <span
             aria-hidden
             className={cn(
-              "w-6 shrink-0 text-center font-semibold tabular-nums tracking-tight md:w-7",
+              "font-heading w-6 shrink-0 text-center font-bold tabular-nums tracking-tight md:w-7",
               // The podium reads heavier than the rest of the chart.
               rank <= 3 ? "text-xl text-foreground" : "text-base text-muted-foreground",
               isCurrent && "text-primary"

@@ -187,6 +187,14 @@ function openLyricsPanel(): void {
   clickTourButton('[data-tour-id="player-lyrics"]')
 }
 
+/** Switch the lyrics chords on (left as they are if already on). */
+function turnOnChords(): void {
+  const el = document.querySelector('[data-tour-id="lyrics-chords"]')
+  if (el instanceof HTMLButtonElement && el.getAttribute("aria-checked") !== "true") {
+    el.click()
+  }
+}
+
 function openQueuePanel(): void {
   clickTourButton('[data-tour-id="player-queue"]')
 }
@@ -743,6 +751,83 @@ export const CONNECT_TOUR: TourStep[] = [
   },
 ]
 
+/** Shown once: chords in the lyrics, plus the polish that came with them. */
+export const CHORDS_TOUR: TourStep[] = [
+  {
+    id: "chords-welcome",
+    target: null,
+    title: "O Natal chegou cedo! 🎄🎶",
+    body: "Ho ho ho, este ano para o Natal a prenda é uma remodelação do visual do ScoutBangers. Novo visual, let's go! 🫴",
+  },
+  {
+    id: "chords-lyrics",
+    target: null,
+    title: "Acordes nas letras!! 🎸",
+    body: "Abre a letra de uma música e liga o botão Acordes: aparecem os acordes por cima da letra, tal e qual como no cancioneiro. Carrega em Seguinte que eu mostro-te.",
+    nextRoute: "/music",
+  },
+  {
+    id: "chords-play",
+    target: '[data-tour-id="song-list-demo"]',
+    route: "/music",
+    title: "Primeiro, uma música",
+    body: "Carrega em Seguinte e eu ponho uma a tocar (se já estiver alguma, fica como está).",
+    side: "top",
+    onAdvance: playFirstSongIfIdle,
+  },
+  {
+    id: "chords-player-bar",
+    target: '[data-tour-id="player-bar"]',
+    title: "Barra do leitor",
+    body: "Carrega em Seguinte para abrires o leitor completo.",
+    side: "top",
+    onAdvance: openFullscreenPlayer,
+  },
+  {
+    id: "chords-lyrics-button",
+    target: '[data-tour-id="player-lyrics"]',
+    title: "A letra",
+    body: "Carrega em Seguinte para abrires a letra.",
+    side: "top",
+    onAdvance: openLyricsPanel,
+  },
+  {
+    id: "chords-switch",
+    target: '[data-tour-id="lyrics-chords"]',
+    title: "O botão dos Acordes",
+    body: "É aqui que ligas e desligas os acordes, e a app lembra-se da tua escolha. Carrega em Seguinte e eu ligo-os.",
+    side: "bottom",
+    onAdvance: turnOnChords,
+  },
+  {
+    id: "chords-shown",
+    target: null,
+    title: "Toca a cantar! 🎶",
+    body: "Os acordes aparecem por cima de cada verso. Carrega em Seguinte para fechar a letra.",
+    onAdvance: closeLyricsPanel,
+  },
+  {
+    id: "chords-close",
+    target: '[data-tour-id="fullscreen-close"]',
+    title: "Fecha o leitor",
+    body: "Toca na seta para fechares o leitor e veres o resto das novidades.",
+    side: "bottom",
+    advanceOn: "click",
+  },
+  {
+    id: "chords-more",
+    target: null,
+    title: "E mais umas quantas coisas",
+    body: "Letra nova nos títulos (chique, não?), estatísticas por Semana, Mês ou Sempre, e na página Submeter já vês o estado das músicas que submeteste (e o porquê, se forem recusadas).",
+  },
+  {
+    id: "chords-outro",
+    target: null,
+    title: "Bom Natal e boas cantorias! 🤟",
+    body: "Como sempre, se alguma coisa estiver partida avisem-me yha. Espero que gostem do novo look!",
+  },
+]
+
 export const TOURS: Record<string, TourStep[]> = {
   main: MAIN_TOUR,
   update: UPDATE_TOUR,
@@ -750,6 +835,7 @@ export const TOURS: Record<string, TourStep[]> = {
   playlists: PLAYLISTS_TOUR,
   artists: ARTISTS_TOUR,
   connect: CONNECT_TOUR,
+  chords: CHORDS_TOUR,
 }
 
 /** A profile flag recording that an update tour has been seen. */
@@ -767,4 +853,5 @@ export const UPDATE_TOURS: readonly { id: string; seenColumn: UpdateTourColumn }
   { id: "playlists", seenColumn: "playlists_tour_seen" },
   { id: "artists", seenColumn: "artists_tour_seen" },
   { id: "connect", seenColumn: "connect_tour_seen" },
+  { id: "chords", seenColumn: "chords_tour_seen" },
 ]

@@ -74,7 +74,7 @@ export function Header({ className }: HeaderProps) {
               height={36}
               className="h-9 w-auto rounded-md"
             />
-            <span className="text-foreground text-base font-semibold tracking-tight max-[360px]:sr-only md:text-lg">
+            <span className="font-heading text-foreground text-base font-bold tracking-tight max-[360px]:sr-only md:text-lg">
               ScoutBangers
             </span>
           </Link>

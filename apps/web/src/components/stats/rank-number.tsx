@@ -19,7 +19,7 @@ export function RankNumber({
     <span
       aria-hidden
       className={cn(
-        "w-6 shrink-0 text-center font-semibold tabular-nums tracking-tight",
+        "font-heading w-6 shrink-0 text-center font-bold tabular-nums tracking-tight",
         podium
           ? cn("text-lg", PODIUM[rank - 1])
           : "text-muted-foreground text-sm",

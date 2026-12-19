@@ -39,7 +39,7 @@ export function DesktopSidebar() {
           height={36}
           className="h-9 w-auto rounded-md"
         />
-        <span className="text-foreground text-base font-semibold tracking-tight">
+        <span className="font-heading text-foreground text-base font-bold tracking-tight">
           ScoutBangers
         </span>
       </Link>

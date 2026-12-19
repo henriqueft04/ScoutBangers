@@ -81,7 +81,7 @@ function splitSectionLabel(
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="text-[0.62em] font-semibold tracking-[0.08em] text-white/65 uppercase">
+    <span className="font-sans text-[0.62em] font-semibold tracking-[0.08em] text-white/65 uppercase">
       {children}
     </span>
   )
@@ -246,6 +246,7 @@ export function LyricsPanel({
           <button
             type="button"
             role="switch"
+            data-tour-id="lyrics-chords"
             aria-checked={chordsOn}
             onClick={toggleChords}
             className="touch-target relative flex h-8 shrink-0 items-center gap-2 rounded-full bg-white/10 py-1 pr-1.5 pl-3 text-xs font-semibold text-white transition-colors hover:bg-white/15 focus-visible:ring-3 focus-visible:ring-white/40 focus-visible:outline-none"
@@ -320,7 +321,7 @@ export function LyricsPanel({
           // Phones: one column, shrunk to its longest line and centred.
           // From md up: as many ~24rem columns as fit, so a whole song
           // shows at once; stanzas never split across columns.
-          <div className="mx-auto w-fit max-w-xl text-left text-[1.6rem] leading-tight font-bold tracking-tight md:w-full md:max-w-6xl md:columns-[24rem] md:gap-x-12 md:text-2xl">
+          <div className="mx-auto w-fit max-w-xl font-heading text-left text-[1.6rem] leading-tight font-bold tracking-tight md:w-full md:max-w-6xl md:columns-[24rem] md:gap-x-12 md:text-2xl">
             {stanzas.map((stanza, i) => (
               <p
                 key={i}

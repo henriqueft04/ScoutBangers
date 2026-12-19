@@ -22,6 +22,7 @@ export interface Database {
           playlists_tour_seen: boolean | null
           artists_tour_seen: boolean | null
           connect_tour_seen: boolean | null
+          chords_tour_seen: boolean | null
           created_at: string
           regiao: string | null
           nucleo: string | null
@@ -43,6 +44,7 @@ export interface Database {
           playlists_tour_seen?: boolean | null
           artists_tour_seen?: boolean | null
           connect_tour_seen?: boolean | null
+          chords_tour_seen?: boolean | null
           created_at?: string
           regiao?: string | null
           nucleo?: string | null
@@ -64,6 +66,7 @@ export interface Database {
           playlists_tour_seen?: boolean | null
           artists_tour_seen?: boolean | null
           connect_tour_seen?: boolean | null
+          chords_tour_seen?: boolean | null
           created_at?: string
           regiao?: string | null
           nucleo?: string | null

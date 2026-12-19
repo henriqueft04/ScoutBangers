@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@import "@fontsource-variable/bricolage-grotesque";
 
 @custom-variant dark (&:is(.dark *));
 @source "../../../apps/**/*.{ts,tsx}";
@@ -9,7 +10,7 @@
 @source "../**/*.{ts,tsx}";
 
 @theme inline {
-    --font-heading: var(--font-sans);
+    --font-heading: "Bricolage Grotesque Variable", "Geist Variable", sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -332,4 +333,12 @@
     --tw-exit-translate-y: 0 !important;
     --tw-exit-scale: 1 !important;
   }
+}
+
+/* Display type: page and section headings use Bricolage; tiny muted
+   labels (text-xs) stay in Geist so they read as labels. */
+@layer base {
+    :where(h1, h2):not(.text-xs) {
+        font-family: var(--font-heading);
+    }
 }
