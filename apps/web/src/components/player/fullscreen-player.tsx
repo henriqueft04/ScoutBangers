@@ -19,7 +19,7 @@ import { AddToPlaylistDialog } from "@/components/library/add-to-playlist-dialog
 import { FavoriteButton } from "@/components/library/favorite-button"
 import { MarqueeText } from "@/components/library/marquee-text"
 import { SongArtwork } from "@/components/library/song-artwork"
-import { patchTone } from "@/lib/patch-tone"
+import { sceneTint } from "@/lib/cover-scene"
 import { useArtworkTint } from "@/hooks/useArtworkTint"
 import { useAuth } from "@/hooks/useAuth"
 import { useChords, useLyrics } from "@/hooks/useLyrics"
@@ -100,7 +100,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
   const wash = tint
     ? `rgb(${tint})`
     : song && !meta?.pictureUrl
-      ? patchTone(displayTitle(song, meta))
+      ? sceneTint(displayTitle(song, meta))
       : null
   const cancioneiro = useLyrics(song ? displayTitle(song, meta) : undefined)
   // A version approved here (lib/song-lyrics.ts) comes before the Cancioneiro's.
