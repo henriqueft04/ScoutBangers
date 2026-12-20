@@ -10,8 +10,23 @@ export type Pending<K extends string, T> = {
   id: string
   songId: string
   createdAt: string
+  /** Empty for published data: it doesn't keep who sent it. */
   author: string
+  /** A suggestion for a song that already has one published: approving replaces it. */
+  replaces?: boolean
 } & Record<K, T>
+
+/** One of the person's own suggestions, for "As tuas submissões". */
+export interface MySuggestion<T> {
+  id: string
+  songId: string
+  value: T
+  status: string
+  createdAt: string
+}
+
+/** How long a rejection stays in the admin's "Rejeitadas" list, as for songs. */
+const REJECTED_DAYS = 7
 
 /**
  * What lyrics and chords share: a layer of data per song that anyone signed in
@@ -144,31 +159,65 @@ export function createSongLayer<T, K extends string>(config: {
     await changed(songId)
   }
 
-  /** Admin: suggestions waiting for a decision, oldest first. */
-  async function fetchPending(): Promise<Pending<K, T>[]> {
+  type Row = {
+    id: string
+    song_id: string
+    user_id: string
+    status: string
+    created_at: string
+  } & Record<K, T>
+
+  /**
+   * Admin: suggestions waiting for a decision (oldest first), or those turned
+   * down in the last week (newest first). A rejection the author replaced by
+   * sending a newer one is left out: nothing was decided there.
+   */
+  async function fetchSuggestions(
+    status: "pending" | "rejected"
+  ): Promise<Pending<K, T>[]> {
     const client = db()
-    const { data, error } = await client
+    const query = client
       .from(submissions)
-      .select(`id, song_id, user_id, ${column}, created_at`)
-      .eq("status", "pending")
-      .order("created_at", { ascending: true })
+      .select(`id, song_id, user_id, ${column}, status, created_at`)
+    const since = new Date(
+      Date.now() - REJECTED_DAYS * 24 * 60 * 60 * 1000
+    ).toISOString()
+    const { data, error } =
+      status === "pending"
+        ? await query
+            .eq("status", "pending")
+            .order("created_at", { ascending: true })
+        : await query
+            .gte("created_at", since)
+            .order("created_at", { ascending: false })
     if (error) {
       console.warn(tag, "list failed:", error)
       throw new Error("Não foi possível carregar as sugestões.")
     }
-    const rows = data as unknown as ({
-      id: string
-      song_id: string
-      user_id: string
-      created_at: string
-    } & Record<K, T>)[]
+    let rows = data as unknown as Row[]
+    if (status === "rejected") {
+      const seen = new Set<string>()
+      rows = rows.filter((row) => {
+        const key = `${row.user_id}:${row.song_id}`
+        const replaced = seen.has(key)
+        seen.add(key)
+        return row.status === "rejected" && !replaced
+      })
+    }
     if (rows.length === 0) return []
-    const { data: profiles } = await client
-      .from("profiles")
-      .select("id, display_name")
-      .in("id", [...new Set(rows.map((row) => row.user_id))])
+    const songIds = [...new Set(rows.map((row) => row.song_id))]
+    const [{ data: profiles }, { data: published }] = await Promise.all([
+      client
+        .from("profiles")
+        .select("id, display_name")
+        .in("id", [...new Set(rows.map((row) => row.user_id))]),
+      client.from(table).select("song_id").in("song_id", songIds),
+    ])
     const names = new Map<string, string>(
       profiles?.map((p) => [p.id, p.display_name])
+    )
+    const up = new Set(
+      (published as { song_id: string }[] | null)?.map((row) => row.song_id)
     )
     return rows.map(
       (row) =>
@@ -177,9 +226,84 @@ export function createSongLayer<T, K extends string>(config: {
           songId: row.song_id,
           createdAt: row.created_at,
           author: names.get(row.user_id) || "Sem nome",
+          replaces: up.has(row.song_id),
           [column]: row[column],
         }) as Pending<K, T>
     )
+  }
+
+  /** Admin: suggestions waiting for a decision, oldest first. */
+  const fetchPending = () => fetchSuggestions("pending")
+
+  /** Admin: what is published for every song, most recently changed first. */
+  async function fetchPublished(): Promise<Pending<K, T>[]> {
+    const { data, error } = await db()
+      .from(table)
+      .select(`song_id, ${column}, updated_at`)
+      .order("updated_at", { ascending: false })
+    if (error) {
+      console.warn(tag, "published list failed:", error)
+      throw new Error("Não foi possível carregar o que está publicado.")
+    }
+    const rows = data as unknown as ({
+      song_id: string
+      updated_at: string
+    } & Record<K, T>)[]
+    return rows.map(
+      (row) =>
+        ({
+          id: row.song_id,
+          songId: row.song_id,
+          createdAt: row.updated_at,
+          author: "",
+          [column]: row[column],
+        }) as Pending<K, T>
+    )
+  }
+
+  /** Admin: puts a rejected suggestion back among those waiting. */
+  async function restore(id: string): Promise<void> {
+    const { data, error } = await db()
+      .from(submissions)
+      .update({ status: "pending" })
+      .eq("id", id)
+      .eq("status", "rejected")
+      .select("id")
+    if (error) {
+      console.warn(tag, "restore failed:", error)
+      throw new Error("Não foi possível repor.")
+    }
+    if (data.length === 0) throw new Error("Esta sugestão já foi reposta.")
+  }
+
+  /**
+   * The person's latest suggestions, one per song: sending a new one marks
+   * the previous one rejected, which isn't a decision worth showing. Empty
+   * when it can't tell (no connection, table not migrated).
+   */
+  async function fetchMine(userId: string): Promise<MySuggestion<T>[]> {
+    if (!supabase) return []
+    const { data, error } = await db()
+      .from(submissions)
+      .select(`id, song_id, ${column}, status, created_at`)
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(30)
+    if (error) return []
+    const seen = new Set<string>()
+    const mine: MySuggestion<T>[] = []
+    for (const row of data as unknown as Row[]) {
+      if (seen.has(row.song_id)) continue
+      seen.add(row.song_id)
+      mine.push({
+        id: row.id,
+        songId: row.song_id,
+        value: row[column],
+        status: row.status,
+        createdAt: row.created_at,
+      })
+    }
+    return mine
   }
 
   /** Admin: publishes a suggestion. */
@@ -215,7 +339,11 @@ export function createSongLayer<T, K extends string>(config: {
     save,
     remove,
     fetchPending,
+    fetchSuggestions,
+    fetchPublished,
+    fetchMine,
     approve,
     reject,
+    restore,
   }
 }

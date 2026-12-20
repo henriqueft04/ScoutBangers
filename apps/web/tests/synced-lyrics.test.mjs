@@ -228,3 +228,19 @@ test("every refusal of the database is told to the person, or is deliberately ge
   }
   for (const reason of OVERTAKEN) assert.ok(reason in LYRICS_ERRORS, reason)
 })
+
+// 0048 replaces the two functions so a synced song takes new synchronisations.
+const resync = read("../../../supabase/migrations/0048_lyrics_resync.sql")
+
+test("schema.sql carries the re-sync migration as it is", () => {
+  assert.ok(read("../../../supabase/schema.sql").includes(resync.trim()))
+})
+
+test("the re-sync migration refuses only with reasons the app can tell", () => {
+  const raised = [...resync.matchAll(/raise exception '([^']+)'/g)].map((m) => m[1])
+  assert.ok(raised.length >= 8)
+  for (const reason of raised) {
+    assert.ok(reason in LYRICS_ERRORS || GENERIC.includes(reason), `"${reason}" has no message in lyrics-errors.ts`)
+  }
+  assert.ok(!raised.includes("Lyrics already synced"))
+})

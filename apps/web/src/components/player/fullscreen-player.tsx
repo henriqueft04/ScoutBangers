@@ -6,6 +6,7 @@ import {
   FileText,
   ImageUp,
   Loader2,
+  PlusCircle,
   Share2,
 } from "lucide-react"
 import { useNavigate } from "react-router-dom"
@@ -13,11 +14,14 @@ import { useNavigate } from "react-router-dom"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { SignInDialog } from "@/components/auth/sign-in-dialog"
+import { AddToPlaylistDialog } from "@/components/library/add-to-playlist-dialog"
 import { FavoriteButton } from "@/components/library/favorite-button"
 import { MarqueeText } from "@/components/library/marquee-text"
 import { SongArtwork } from "@/components/library/song-artwork"
 import { patchTone } from "@/lib/patch-tone"
 import { useArtworkTint } from "@/hooks/useArtworkTint"
+import { useAuth } from "@/hooks/useAuth"
 import { useChords, useLyrics } from "@/hooks/useLyrics"
 import { useSongLyrics } from "@/hooks/useSongLyrics"
 import { writeChordsPreference } from "@/lib/lyrics"
@@ -103,9 +107,9 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
   // Only while the sheet is open: the lyrics card is all that needs it.
   const approved = useSongLyrics(open ? song?.id : undefined)
   const lyrics = approved ? linesToText(approved) : cancioneiro
-  const chords = useChords(
-    song && !approved ? displayTitle(song, meta) : undefined
-  )
+  // The Cancioneiro's chord sheet carries its own words, so it stays on offer
+  // when a version approved here replaces the plain text.
+  const chords = useChords(song ? displayTitle(song, meta) : undefined)
   // The sheet scrolls (player on top, lyrics card below). Pull-to-close
   // and wheel-to-close only act from the top, so they never fight a scroll.
   const scrollerRef = React.useRef<HTMLDivElement>(null)
@@ -602,10 +606,10 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
             )}
           </div>
           {song ? (
-            <span data-tour-id="player-favorite" className="hidden md:inline-flex">
+            <span data-tour-id="player-favorite" className="inline-flex">
               <FavoriteButton
                 songId={song.id}
-                size="md"
+                size="lg"
                 stopPropagation={false}
               />
             </span>
@@ -626,7 +630,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
             />
           ) : null}
           {/* Mobile actions row, each icon named underneath:
-              share | device | jam | story | heart | lyrics | queue */}
+              share | device | jam | story | playlist | lyrics | queue */}
           {song ? (
             <div className="flex items-start px-1 md:hidden">
               <LabeledAction label="Partilhar">
@@ -671,14 +675,11 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
                   </Button>
                 </LabeledAction>
               ) : null}
-              <LabeledAction label="Guardar">
-                <span data-tour-id="player-favorite" className="inline-flex size-11 items-center justify-center">
-                  <FavoriteButton
-                    songId={song.id}
-                    size="md"
-                    stopPropagation={false}
-                  />
-                </span>
+              <LabeledAction label="Playlist">
+                <AddToPlaylistButton
+                  songId={song.id}
+                  className="touch-manipulation size-11"
+                />
               </LabeledAction>
               <LabeledAction label="Letra">
                 <Button
@@ -708,7 +709,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
               </LabeledAction>
             </div>
           ) : null}
-          {/* Desktop: share | device | jam, the volume slider in the middle, lyrics | queue */}
+          {/* Desktop: share | device | jam | playlist, the volume slider in the middle, lyrics | queue */}
           {song ? (
             <div className="mt-2 hidden items-center gap-1 md:flex">
               <Button
@@ -724,6 +725,10 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
               </Button>
               <DeviceButton className="touch-manipulation size-10" />
               <JamButton className="touch-manipulation size-10" />
+              <AddToPlaylistButton
+                songId={song.id}
+                className="touch-manipulation size-10"
+              />
               <VolumeControl
                 className="mx-2 min-w-0 flex-1"
                 sliderClassName="w-auto min-w-0 flex-1"
@@ -831,5 +836,41 @@ function LabeledAction({
         {label}
       </span>
     </div>
+  )
+}
+
+/**
+ * Opens the playlist picker straight away. The heart only offers it after
+ * liking, so a song already in Favoritos had no way in short of unliking it.
+ */
+function AddToPlaylistButton({
+  songId,
+  className,
+}: {
+  songId: string
+  className?: string
+}) {
+  const { user } = useAuth()
+  const [open, setOpen] = React.useState(false)
+  const [signInOpen, setSignInOpen] = React.useState(false)
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label="Adicionar a uma playlist"
+        onClick={() => (user ? setOpen(true) : setSignInOpen(true))}
+        className={className}
+      >
+        <PlusCircle className="size-5" />
+      </Button>
+      <AddToPlaylistDialog
+        open={open}
+        songId={songId}
+        onClose={() => setOpen(false)}
+      />
+      <SignInDialog open={signInOpen} onClose={() => setSignInOpen(false)} />
+    </>
   )
 }

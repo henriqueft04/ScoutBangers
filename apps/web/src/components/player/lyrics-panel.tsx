@@ -47,6 +47,7 @@ import {
   hasPendingLyrics,
 } from "@/lib/song-lyrics"
 import {
+  clearMarks,
   linesToText,
   lyricsKind,
   textToLines,
@@ -106,6 +107,20 @@ function splitSectionLabel(
     .filter(Boolean)
   if (!words.every((w) => LABEL_TAIL_TOKEN_RE.test(w))) return null
   return { indent: m[1] ?? "", label: m[2]!, rest }
+}
+
+/**
+ * The Cancioneiro text as a starting point for typed or synced lyrics:
+ * section labels ("Refrão:", "Capo: 4º") aren't sung, so they don't become
+ * lines to time.
+ */
+function cancioneiroToLines(text: string): LyricLine[] {
+  return textToLines(
+    text
+      .split("\n")
+      .filter((line) => !splitSectionLabel(line))
+      .join("\n")
+  )
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
@@ -266,8 +281,10 @@ export function LyricsPanel({
   const approvedVersion = fingerprint(approved ?? null)
   const synced = approved && lyricsKind(approved) === "synced" ? approved : null
   const lyrics = approved ? linesToText(approved) : cancioneiro
-  // The Cancioneiro chords belong to its text, not to an approved version.
-  const chordText = useChords(approved ? undefined : (title ?? undefined))
+  // The Cancioneiro chords stay on offer when a version was approved here
+  // (a synced Cancioneiro song keeps its chord sheet). They carry their own
+  // words, so they show as the Cancioneiro's sheet, not over the approved lines.
+  const chordText = useChords(title ?? undefined)
   // Chords added by users belong to an approved version; only its lines still
   // matching their text show.
   const chordLayer = useSongChords(approved ? song?.id : undefined)
@@ -278,6 +295,10 @@ export function LyricsPanel({
   const hasChords = Boolean(chordText) || layerChords.size > 0
   const [chordsOn, setChordsOn] = React.useState(readChordsPreference)
   const showChords = chordsOn && hasChords
+  // Chords added here belong to the approved lines and win; otherwise the
+  // Cancioneiro's sheet, even over karaoke.
+  const cancioneiroSheet = showChords && Boolean(chordText) && layerChords.size === 0
+  const karaoke = synced && !cancioneiroSheet ? synced : null
   const toggleChords = () => {
     const next = !chordsOn
     setChordsOn(next)
@@ -338,7 +359,12 @@ export function LyricsPanel({
     setEditing({
       songId: song.id,
       title,
-      initialLines: approved ?? textToLines(cancioneiro ?? ""),
+      // Someone re-timing a synced song starts from its words with no marks;
+      // an admin editing keeps them to adjust.
+      initialLines:
+        synced && !isAdmin
+          ? clearMarks(synced)
+          : (approved ?? cancioneiroToLines(cancioneiro ?? "")),
       base: fingerprint(approved ?? null),
       // Others only add text where there is none at all.
       canSendTextOnly: isAdmin ? !synced : !approved && !cancioneiro,
@@ -373,7 +399,7 @@ export function LyricsPanel({
           </Button>
         </>
       )
-    } else if (!synced) {
+    } else {
       actions = (
         <SuggestAction
           signedIn={Boolean(user)}
@@ -383,9 +409,11 @@ export function LyricsPanel({
           label={
             hasDraft
               ? "Continuar rascunho"
-              : lyrics
-                ? "Sugerir sincronização"
-                : "Adicionar letra"
+              : synced
+                ? "Sugerir nova sincronização"
+                : lyrics
+                  ? "Sugerir sincronização"
+                  : "Adicionar letra"
           }
           onOpen={openEditor}
           onSignIn={() => setSignInOpen(true)}
@@ -397,7 +425,15 @@ export function LyricsPanel({
   // Chords go over an approved lyric only. Offered once the current chords
   // have loaded, so the editor never starts blank over an existing layer.
   let chordActions: React.ReactNode = null
-  if (song && title && approved && chordLayer !== undefined) {
+  // Not where the Cancioneiro already has chords and none were added here:
+  // its sheet is what shows, so a second set would only compete with it.
+  if (
+    song &&
+    title &&
+    approved &&
+    chordLayer !== undefined &&
+    (chordLayer || !chordText)
+  ) {
     chordActions = (
       <SuggestAction
         signedIn={Boolean(user)}
@@ -578,23 +614,23 @@ export function LyricsPanel({
           className={cn(
             "min-h-0 flex-1 overscroll-contain",
             // The karaoke view scrolls (and pads) itself.
-            !synced && [
+            !karaoke && [
               "overflow-y-auto",
               inline ? "px-6 py-8 md:px-10" : "px-6 pt-4 pb-12",
             ]
           )}
         >
-          {synced ? (
+          {cancioneiroSheet && chordText ? (
+            <ChordSheet text={chordText} inline={inline} />
+          ) : karaoke ? (
             <KaraokeView
               // A new song starts at the top.
               key={song?.id}
-              lines={synced}
+              lines={karaoke}
               active
               variant={variant}
               chords={showChords ? layerChords : undefined}
             />
-          ) : showChords && chordText ? (
-            <ChordSheet text={chordText} inline={inline} />
           ) : showChords && approved && layerChords.size > 0 ? (
             <ChordedLyrics lines={approved} chords={layerChords} />
           ) : lyrics ? (

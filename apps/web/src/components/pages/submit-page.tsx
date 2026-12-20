@@ -24,6 +24,11 @@ import { supabase } from "@/lib/supabase"
 import { ModalSheet } from "@/components/common/modal-sheet"
 import { PageTitle } from "@/components/common/page-title"
 import { relativeTime } from "@/lib/relative-time"
+import { usePlayer } from "@/hooks/usePlayer"
+import {
+  fetchMyLyricsSubmissions,
+  type MyLyricsSubmission,
+} from "@/lib/song-lyrics"
 
 /** Suggestions for the genre field; anything else can still be typed. */
 const GENRE_OPTIONS = [
@@ -47,17 +52,22 @@ interface MySubmission {
 
 interface MySubmissionsState {
   rows: MySubmission[] | null
+  lyrics: MyLyricsSubmission[]
   refresh: () => void
 }
 
 /** The signed-in user's latest submissions and what happened to them. */
 function useMySubmissions(userId: string | null): MySubmissionsState {
   const [rows, setRows] = React.useState<MySubmission[] | null>(null)
+  const [lyrics, setLyrics] = React.useState<MyLyricsSubmission[]>([])
   const [attempt, setAttempt] = React.useState(0)
   React.useEffect(() => {
     if (!userId || !supabase) return
     let cancelled = false
     const client = supabase
+    void fetchMyLyricsSubmissions(userId).then((next) => {
+      if (!cancelled) setLyrics(next)
+    })
     void (async () => {
       const query = (columns: string) =>
         client
@@ -79,7 +89,7 @@ function useMySubmissions(userId: string | null): MySubmissionsState {
     }
   }, [userId, attempt])
   const refresh = React.useCallback(() => setAttempt((n) => n + 1), [])
-  return { rows, refresh }
+  return { rows, lyrics, refresh }
 }
 
 const STATUS_LABEL: Record<string, { text: string; className: string }> = {
@@ -92,25 +102,58 @@ const STATUS_LABEL: Record<string, { text: string; className: string }> = {
   },
 }
 
+type SubmissionItem =
+  | { kind: "song"; row: MySubmission }
+  | { kind: "lyrics"; row: MyLyricsSubmission }
+
 function MySubmissionsList({ state }: { state: MySubmissionsState }) {
-  if (!state.rows || state.rows.length === 0) return null
+  const { songs } = usePlayer()
+  const byId = React.useMemo(
+    () => new Map(songs.map((song) => [song.id, song])),
+    [songs]
+  )
+  const items: SubmissionItem[] = [
+    ...(state.rows ?? []).map((row) => ({ kind: "song" as const, row })),
+    // A song that left the catalogue has nothing to name it by.
+    ...state.lyrics
+      .filter((row) => byId.has(row.songId))
+      .map((row) => ({ kind: "lyrics" as const, row })),
+  ].sort((a, b) => time(b) - time(a))
+  if (items.length === 0) return null
   return (
     <section className="mt-12 flex flex-col gap-3">
       <h2 className="text-foreground text-lg font-semibold tracking-tight">
         As tuas submissões
       </h2>
       <ul className="border-border divide-border divide-y rounded-lg border">
-        {state.rows.map((row) => {
+        {items.map((item) => {
+          const row = item.row
           const status = STATUS_LABEL[row.status] ?? STATUS_LABEL.pending!
+          const song = item.kind === "lyrics" ? byId.get(item.row.songId) : null
+          const title = item.kind === "song" ? item.row.title : song?.title
+          const artist = item.kind === "song" ? item.row.artist : song?.artist
+          const created =
+            item.kind === "song" ? item.row.created_at : item.row.createdAt
+          const what =
+            item.kind === "lyrics"
+              ? item.row.synced
+                ? "Letra sincronizada"
+                : "Letra"
+              : null
           return (
-            <li key={row.id} className="flex flex-col gap-1 px-4 py-3">
+            <li
+              key={`${item.kind}-${row.id}`}
+              className="flex flex-col gap-1 px-4 py-3"
+            >
               <div className="flex items-center justify-between gap-3">
                 <span className="min-w-0">
                   <span className="text-foreground block truncate text-sm font-medium">
-                    {row.title}
+                    {title}
                   </span>
                   <span className="text-muted-foreground block truncate text-xs">
-                    {row.artist} · {relativeTime(row.created_at)}
+                    {[what, artist, relativeTime(created)]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 </span>
                 <span
@@ -122,9 +165,11 @@ function MySubmissionsList({ state }: { state: MySubmissionsState }) {
                   {status.text}
                 </span>
               </div>
-              {row.status === "rejected" && row.reject_reason ? (
+              {item.kind === "song" &&
+              item.row.status === "rejected" &&
+              item.row.reject_reason ? (
                 <p className="text-muted-foreground text-xs">
-                  Motivo: {row.reject_reason}
+                  Motivo: {item.row.reject_reason}
                 </p>
               ) : null}
             </li>
@@ -132,6 +177,12 @@ function MySubmissionsList({ state }: { state: MySubmissionsState }) {
         })}
       </ul>
     </section>
+  )
+}
+
+function time(item: SubmissionItem): number {
+  return Date.parse(
+    item.kind === "song" ? item.row.created_at : item.row.createdAt
   )
 }
 

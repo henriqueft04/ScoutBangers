@@ -1,4 +1,5 @@
--- Rules of 0046_song_lyrics.sql, checked against a database that has it.
+-- Rules of 0046_song_lyrics.sql and 0048_lyrics_resync.sql, checked against a
+-- database that has both.
 -- Everything runs in one transaction that is rolled back.
 --   psql "$DB" -f supabase/tests/0046_song_lyrics.test.sql   (from the repository root)
 -- Passes when it prints "song_lyrics: ok".
@@ -142,9 +143,18 @@ do $$ begin
   assert (select lines from public.song_lyrics where song_id = 'dev-1') = public._timed(), 'synced stored';
   assert (select count(*) from public.song_lyrics_submissions where song_id = 'dev-1' and status = 'pending') = 0, 'others rejected';
 end $$;
+
+-- With 0048, a synced song still takes a better synchronisation, never a plain
+-- text. The published one is dated back: in one transaction now() never moves.
+update public.song_lyrics set updated_at = now() - interval '1 hour' where song_id = 'dev-1';
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a"}';
-select public._expect_error($q$select public.submit_song_lyrics('dev-1', public._timed())$q$, 'Lyrics already synced');
-select public._expect_error($q$select public.submit_song_lyrics('dev-1', public._plain())$q$, 'Lyrics already synced');
+select public._expect_error($q$select public.submit_song_lyrics('dev-1', public._plain())$q$, 'Only a synchronisation can be suggested');
+select set_config('test.a1', public.submit_song_lyrics('dev-1', '[{"t":3,"text":"Melhor"}]')::text, true);
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ad"}';
+select public.approve_song_lyrics(current_setting('test.a1')::uuid);
+do $$ begin
+  assert (select lines from public.song_lyrics where song_id = 'dev-1') = '[{"t":3,"text":"Melhor"}]', 'resync replaces the sync';
+end $$;
 
 -- A waiting text never replaces a synced version written meanwhile.
 select set_config('test.a3', public.submit_song_lyrics('dev-3', public._plain())::text, true);

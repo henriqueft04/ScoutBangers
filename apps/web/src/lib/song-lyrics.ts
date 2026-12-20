@@ -1,7 +1,7 @@
 import { LYRICS_ERRORS, OVERTAKEN } from "./lyrics-errors"
 import { createSongLayer, type Pending } from "./song-layer"
 import { supabase } from "./supabase"
-import type { LyricLine } from "./synced-lyrics"
+import { lyricsKind, type LyricLine } from "./synced-lyrics"
 
 const layer = createSongLayer<LyricLine[], "lines">({
   name: "lyrics",
@@ -19,8 +19,11 @@ export const hasPendingLyrics = layer.hasPending
 export const saveApprovedLyrics = layer.save
 export const deleteApprovedLyrics = layer.remove
 export const fetchPendingLyrics = layer.fetchPending
+export const fetchLyricsSuggestions = layer.fetchSuggestions
+export const fetchPublishedLyrics = layer.fetchPublished
 export const approveLyrics = layer.approve
 export const rejectLyrics = layer.reject
+export const restoreLyrics = layer.restore
 
 /** Sends a suggestion for an admin to approve. */
 export async function submitLyrics(
@@ -40,4 +43,23 @@ export async function submitLyrics(
     LYRICS_ERRORS[error.message] ??
       "Não foi possível enviar. O rascunho ficou guardado."
   )
+}
+
+/** One of the person's own lyrics suggestions, for "As tuas submissões". */
+export interface MyLyricsSubmission {
+  id: string
+  songId: string
+  synced: boolean
+  status: string
+  createdAt: string
+}
+
+/** The person's latest lyrics suggestion for each song, newest first. */
+export async function fetchMyLyricsSubmissions(
+  userId: string
+): Promise<MyLyricsSubmission[]> {
+  return (await layer.fetchMine(userId)).map(({ value, ...row }) => ({
+    ...row,
+    synced: lyricsKind(value) === "synced",
+  }))
 }

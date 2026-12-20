@@ -480,7 +480,7 @@ export const MAIN_TOUR: TourStep[] = [
     id: "fullscreen-favorite",
     target: '[data-tour-id="player-favorite"]',
     title: "Favoritos",
-    body: "Toca no coração para a guardares nos Favoritos. Para a pores noutra playlist, toca em \"Outra playlist\" no aviso que aparece.",
+    body: "Toca no coração para a guardares nos Favoritos. Para a pores numa playlist, usa o botão Playlist, mais abaixo.",
     side: "top",
   },
   {
