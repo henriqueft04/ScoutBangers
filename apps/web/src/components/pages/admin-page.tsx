@@ -12,6 +12,7 @@ import { toast } from "@/lib/toast"
 import { useAuth } from "@/hooks/useAuth"
 import { supabase } from "@/lib/supabase"
 import { AdminBanners } from "./admin-banners"
+import { AdminChords } from "./admin-chords"
 import { AdminLyrics } from "./admin-lyrics"
 import { AdminSongsEditor } from "./admin-songs-editor"
 import { PageTitle } from "@/components/common/page-title"
@@ -39,6 +40,7 @@ const ADMIN_TABS = [
   { value: "songs", label: "Músicas" },
   { value: "banners", label: "Banners" },
   { value: "lyrics", label: "Letras" },
+  { value: "chords", label: "Acordes" },
 ] as const
 
 function SubmissionRow({ 
@@ -220,7 +222,7 @@ export function AdminPage() {
   const { profile, user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
 
-  const [tab, setTab] = React.useState<"pending" | "rejected" | "songs" | "banners" | "lyrics">("pending")
+  const [tab, setTab] = React.useState<"pending" | "rejected" | "songs" | "banners" | "lyrics" | "chords">("pending")
   const [submissions, setSubmissions] = React.useState<Submission[]>([])
   const [loading, setLoading] = React.useState(true)
   const [actionLoading, setActionLoading] = React.useState<string | null>(null)
@@ -234,7 +236,7 @@ export function AdminPage() {
       return
     }
 
-    if (profile?.is_admin && tab !== "songs" && tab !== "banners" && tab !== "lyrics") {
+    if (profile?.is_admin && tab !== "songs" && tab !== "banners" && tab !== "lyrics" && tab !== "chords") {
       fetchSubmissions()
     }
   }, [profile, navigate, tab])
@@ -415,7 +417,7 @@ export function AdminPage() {
   return (
     <div className="flex w-full flex-col p-4 pb-32 sm:p-6 md:p-8">
       <div className="mx-auto w-full max-w-4xl">
-        <div className="mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-border pb-6 gap-4">
+        <div className="mb-8 flex flex-wrap items-start sm:items-center justify-between border-b border-border pb-6 gap-4">
           <div>
             <PageTitle className="items-center">
               <ShieldAlert className="text-primary size-7 shrink-0" />
@@ -430,7 +432,7 @@ export function AdminPage() {
             aria-label="Secções do painel"
             // Scrolls sideways on a narrow phone instead of squeezing
             // four equal columns until the badge overlaps its neighbour.
-            className="scrollbar-touch-hidden flex w-full gap-1 overflow-x-auto rounded-lg bg-muted/50 p-1 sm:w-auto sm:shrink-0"
+            className="scrollbar-touch-hidden flex w-full gap-1 max-w-full overflow-x-auto rounded-lg bg-muted/50 p-1 sm:w-auto sm:shrink-0"
           >
             {ADMIN_TABS.map(({ value, label }) => (
               <button
@@ -463,6 +465,8 @@ export function AdminPage() {
           <AdminBanners />
         ) : tab === "lyrics" ? (
           <AdminLyrics />
+        ) : tab === "chords" ? (
+          <AdminChords />
         ) : loading ? (
           <div className="flex py-12 items-center justify-center text-muted-foreground">
             A carregar submissões...

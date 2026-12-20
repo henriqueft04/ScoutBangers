@@ -17,6 +17,7 @@ import {
   CHORD_INK,
   ChordedLyrics,
 } from "@/components/player/chorded-lyrics"
+import { ChordSheetEditor } from "@/components/player/chord-sheet-editor"
 import { KaraokeView } from "@/components/player/karaoke-view"
 import { LyricsEditor } from "@/components/player/lyrics-editor"
 import { ConfirmDialog } from "@/components/profile/confirm-dialog"
@@ -35,8 +36,10 @@ import {
   readChordsPreference,
   writeChordsPreference,
 } from "@/lib/lyrics"
-import { visibleChords } from "@/lib/chord-sheet"
+import { loadChordDraft } from "@/lib/chord-draft"
+import { visibleChords, type ChordEntry } from "@/lib/chord-sheet"
 import { fingerprint, loadDraft } from "@/lib/lyrics-draft"
+import { forgetApprovedChords, hasPendingChords } from "@/lib/song-chords"
 import { displayArtist, displayTitle } from "@/lib/song-display"
 import {
   deleteApprovedLyrics,
@@ -171,6 +174,70 @@ const SURFACE_BUTTON =
   "text-white/85 hover:bg-white/10 hover:text-white focus-visible:ring-white/40"
 
 /**
+ * Whether this person has a suggestion waiting on this song, asked again when
+ * `again` changes. `mark` sets it right after sending one.
+ */
+function usePending(
+  check: (songId: string, userId: string) => Promise<boolean>,
+  songId: string | undefined,
+  userId: string | undefined,
+  enabled: boolean,
+  again: unknown
+): [boolean, (songId: string) => void] {
+  const [pending, setPending] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    if (!songId || !userId || !enabled) return
+    let cancelled = false
+    void check(songId, userId).then((found) => {
+      if (!cancelled) setPending(found ? `${userId}:${songId}` : null)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [check, songId, userId, enabled, again])
+  return [
+    pending === `${userId}:${songId}`,
+    (id) => setPending(`${userId}:${id}`),
+  ]
+}
+
+/** What a signed-in person can suggest here, or the way to sign in first. */
+function SuggestAction({
+  signedIn,
+  pending,
+  pendingText,
+  signInLabel,
+  label,
+  onOpen,
+  onSignIn,
+}: {
+  signedIn: boolean
+  pending: boolean
+  pendingText: string
+  signInLabel: string
+  label: string
+  onOpen: () => void
+  onSignIn: () => void
+}) {
+  return (
+    <>
+      {signedIn && pending ? (
+        <p className="text-xs text-white/70">{pendingText}</p>
+      ) : null}
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={signedIn ? onOpen : onSignIn}
+        className={cn("bg-white/10", SURFACE_BUTTON)}
+      >
+        {signedIn ? label : signInLabel}
+      </Button>
+    </>
+  )
+}
+
+/**
  * Full lyrics for the current song, in the same style as the card under
  * the fullscreen player's controls: the cover's colour behind large bold
  * white type.
@@ -232,28 +299,38 @@ export function LyricsPanel({
     base: string
     canSendTextOnly: boolean
   } | null>(null)
+  const [editingChords, setEditingChords] = React.useState<{
+    songId: string
+    title: string
+    lines: LyricLine[]
+    layer: ChordEntry[] | null
+  } | null>(null)
+  // Either editor fills the panel: the header and footer controls step aside.
+  const busy = Boolean(editing || editingChords)
   const [signInOpen, setSignInOpen] = React.useState(false)
   // The song the dialog was opened for: playback may move on while it is open.
   const [confirmingDelete, setConfirmingDelete] = React.useState<string | null>(
     null
   )
   const [deleteError, setDeleteError] = React.useState<string | null>(null)
-  const [pending, setPending] = React.useState<string | null>(null)
-
   const songId = song?.id
   const userId = user?.id
-  React.useEffect(() => {
-    if (!songId || !userId) return
-    let cancelled = false
-    void hasPendingLyrics(songId, userId).then((found) => {
-      if (!cancelled) setPending(found ? `${userId}:${songId}` : null)
-    })
-    return () => {
-      cancelled = true
-    }
-    // Asked again when the approved version changes: that is when a
-    // suggestion gets decided.
-  }, [songId, userId, approvedVersion])
+  // Asked again when the approved version changes: that is when a suggestion gets decided.
+  const [pending, markPending] = usePending(
+    hasPendingLyrics,
+    songId,
+    userId,
+    true,
+    approvedVersion
+  )
+  // Chords are only offered over an approved lyric: without one there is nothing to ask.
+  const [pendingChords, markPendingChords] = usePending(
+    hasPendingChords,
+    songId,
+    userId,
+    Boolean(approved),
+    chordLayer
+  )
 
   const openEditor = () => {
     if (!song || !title) return
@@ -296,42 +373,56 @@ export function LyricsPanel({
           </Button>
         </>
       )
-    } else if (!synced && !user) {
-      actions = (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => setSignInOpen(true)}
-          className={cn("bg-white/10", SURFACE_BUTTON)}
-        >
-          Inicia sessão para sugerir
-        </Button>
-      )
     } else if (!synced) {
       actions = (
-        <>
-          {pending === `${userId}:${song.id}` ? (
-            <p className="text-xs text-white/70">
-              A tua sugestão está à espera de aprovação
-            </p>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={openEditor}
-            className={cn("bg-white/10", SURFACE_BUTTON)}
-          >
-            {hasDraft
+        <SuggestAction
+          signedIn={Boolean(user)}
+          pending={pending}
+          pendingText="A tua sugestão está à espera de aprovação"
+          signInLabel="Inicia sessão para sugerir"
+          label={
+            hasDraft
               ? "Continuar rascunho"
               : lyrics
                 ? "Sugerir sincronização"
-                : "Adicionar letra"}
-          </Button>
-        </>
+                : "Adicionar letra"
+          }
+          onOpen={openEditor}
+          onSignIn={() => setSignInOpen(true)}
+        />
       )
     }
+  }
+
+  // Chords go over an approved lyric only. Offered once the current chords
+  // have loaded, so the editor never starts blank over an existing layer.
+  let chordActions: React.ReactNode = null
+  if (song && title && approved && chordLayer !== undefined) {
+    chordActions = (
+      <SuggestAction
+        signedIn={Boolean(user)}
+        pending={pendingChords}
+        pendingText="A tua sugestão de acordes está à espera de aprovação"
+        signInLabel="Inicia sessão para sugerir acordes"
+        label={
+          loadChordDraft(song.id) !== null
+            ? "Continuar acordes"
+            : chordLayer
+              ? "Editar acordes"
+              : "Adicionar acordes"
+        }
+        onOpen={() => {
+          setDeleteError(null)
+          setEditingChords({
+            songId: song.id,
+            title,
+            lines: approved,
+            layer: chordLayer,
+          })
+        }}
+        onSignIn={() => setSignInOpen(true)}
+      />
+    )
   }
   const [refreshing, setRefreshing] = React.useState(false)
   const [updatedAt, setUpdatedAt] = React.useState(() => lyricsLastUpdatedAt())
@@ -339,6 +430,7 @@ export function LyricsPanel({
   const handleRefresh = React.useCallback(async () => {
     setRefreshing(true)
     forgetApprovedLyrics()
+    forgetApprovedChords()
     const next = await refreshLyrics()
     setUpdatedAt(next?.fetchedAt ?? null)
     setRefreshing(false)
@@ -376,13 +468,13 @@ export function LyricsPanel({
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
           <h2 className="truncate text-sm font-semibold">
-            {(editing ? editing.title : title) ?? "Letra"}
+            {editing?.title ?? editingChords?.title ?? title ?? "Letra"}
           </h2>
-          {artist && !editing ? (
+          {artist && !busy ? (
             <p className="truncate text-xs text-white/70">{artist}</p>
           ) : null}
         </div>
-        {hasChords && !editing ? (
+        {hasChords && !busy ? (
           <button
             type="button"
             role="switch"
@@ -410,7 +502,7 @@ export function LyricsPanel({
             </span>
           </button>
         ) : null}
-        {title && cancioneiro && !editing ? (
+        {title && cancioneiro && !busy ? (
           <Button
             type="button"
             variant="ghost"
@@ -461,8 +553,23 @@ export function LyricsPanel({
             isAdmin={isAdmin}
             onClose={() => setEditing(null)}
             onSent={() => {
-              if (!isAdmin) setPending(`${userId}:${editing.songId}`)
+              if (!isAdmin) markPending(editing.songId)
               setEditing(null)
+            }}
+          />
+        </div>
+      ) : editingChords ? (
+        <div className="bg-background text-foreground flex min-h-0 flex-1 flex-col">
+          <ChordSheetEditor
+            key={editingChords.songId}
+            songId={editingChords.songId}
+            lines={editingChords.lines}
+            layer={editingChords.layer}
+            isAdmin={isAdmin}
+            onClose={() => setEditingChords(null)}
+            onSent={() => {
+              if (!isAdmin) markPendingChords(editingChords.songId)
+              setEditingChords(null)
             }}
           />
         </div>
@@ -560,7 +667,7 @@ export function LyricsPanel({
         </div>
       )}
 
-      {!editing && actions ? (
+      {!busy && (actions || chordActions) ? (
         <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-white/15 px-4 py-2">
           {deleteError ? (
             <p role="alert" className="text-xs text-red-200">
@@ -568,6 +675,7 @@ export function LyricsPanel({
             </p>
           ) : null}
           {actions}
+          {chordActions}
         </footer>
       ) : null}
 
