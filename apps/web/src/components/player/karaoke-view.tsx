@@ -2,9 +2,11 @@ import * as React from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { ChordedLine } from "@/components/player/chorded-lyrics"
 import { usePlayer } from "@/hooks/usePlayer"
 import { usePlayerProgress } from "@/hooks/usePlayerProgress"
 import { centerInBox } from "@/lib/center-in-box"
+import type { ChordMark } from "@/lib/chord-sheet"
 import { currentLineIndex, isSung, type LyricLine } from "@/lib/synced-lyrics"
 
 /** How long following stays off after the person scrolls by hand. */
@@ -31,10 +33,12 @@ export function KaraokeView({
   lines,
   active,
   variant = "sheet",
+  chords,
 }: {
   lines: LyricLine[]
   active: boolean
   variant?: keyof typeof LOOK
+  chords?: Map<number, ChordMark[]>
 }) {
   const look = LOOK[variant]
   const { seek } = usePlayer()
@@ -96,7 +100,7 @@ export function KaraokeView({
                 i !== current && "hover:text-white/90"
               )}
             >
-              {line.text}
+              <ChordedLine text={line.text} marks={chords?.get(i)} />
             </button>
           ) : line.t !== null ? (
             // Instrumental: no sung line is current while it lasts.

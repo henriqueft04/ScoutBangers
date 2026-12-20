@@ -13,6 +13,10 @@ import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { SignInDialog } from "@/components/auth/sign-in-dialog"
+import {
+  CHORD_INK,
+  ChordedLyrics,
+} from "@/components/player/chorded-lyrics"
 import { KaraokeView } from "@/components/player/karaoke-view"
 import { LyricsEditor } from "@/components/player/lyrics-editor"
 import { ConfirmDialog } from "@/components/profile/confirm-dialog"
@@ -20,6 +24,7 @@ import { useArtworkTint } from "@/hooks/useArtworkTint"
 import { useAuth } from "@/hooks/useAuth"
 import { useChords, useLyrics } from "@/hooks/useLyrics"
 import { usePlayer } from "@/hooks/usePlayer"
+import { useSongChords } from "@/hooks/useSongChords"
 import { useSongLyrics } from "@/hooks/useSongLyrics"
 import { useTrackMetadata } from "@/hooks/useTrackMetadata"
 import {
@@ -30,6 +35,7 @@ import {
   readChordsPreference,
   writeChordsPreference,
 } from "@/lib/lyrics"
+import { visibleChords } from "@/lib/chord-sheet"
 import { fingerprint, loadDraft } from "@/lib/lyrics-draft"
 import { displayArtist, displayTitle } from "@/lib/song-display"
 import {
@@ -106,13 +112,6 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
     </span>
   )
 }
-
-/**
- * Chord colour: a soft gold that reads on every lyrics surface (the
- * cover's tint or maroon, always dark enough for white text) and sits
- * with the warm brand, instead of the Doc's cyan.
- */
-const CHORD_INK = "#f6cf7e"
 
 /**
  * Lyrics with chords, laid out like the Cancioneiro: each chord line
@@ -202,8 +201,16 @@ export function LyricsPanel({
   const lyrics = approved ? linesToText(approved) : cancioneiro
   // The Cancioneiro chords belong to its text, not to an approved version.
   const chordText = useChords(approved ? undefined : (title ?? undefined))
+  // Chords added by users belong to an approved version; only its lines still
+  // matching their text show.
+  const chordLayer = useSongChords(approved ? song?.id : undefined)
+  const layerChords = React.useMemo(
+    () => visibleChords(chordLayer ?? null, approved ?? null),
+    [chordLayer, approved]
+  )
+  const hasChords = Boolean(chordText) || layerChords.size > 0
   const [chordsOn, setChordsOn] = React.useState(readChordsPreference)
-  const showChords = chordsOn && Boolean(chordText)
+  const showChords = chordsOn && hasChords
   const toggleChords = () => {
     const next = !chordsOn
     setChordsOn(next)
@@ -375,7 +382,7 @@ export function LyricsPanel({
             <p className="truncate text-xs text-white/70">{artist}</p>
           ) : null}
         </div>
-        {chordText && !editing ? (
+        {hasChords && !editing ? (
           <button
             type="button"
             role="switch"
@@ -477,9 +484,12 @@ export function LyricsPanel({
               lines={synced}
               active
               variant={variant}
+              chords={showChords ? layerChords : undefined}
             />
           ) : showChords && chordText ? (
             <ChordSheet text={chordText} inline={inline} />
+          ) : showChords && approved && layerChords.size > 0 ? (
+            <ChordedLyrics lines={approved} chords={layerChords} />
           ) : lyrics ? (
             // Phones: one column, shrunk to its longest line and centred.
             // From md up: as many ~24rem columns as fit, so a whole song
