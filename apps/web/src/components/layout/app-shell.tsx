@@ -21,7 +21,7 @@ import { useBackToClose } from "@/hooks/useBackToClose"
 import { useMediaSession } from "@/hooks/useMediaSession"
 import { usePlayTracking } from "@/hooks/usePlayTracking"
 import { useTour } from "@/hooks/useTour"
-import { supabaseConfigured } from "@/lib/supabase"
+import { RAIL_TOURS, railShows } from "@/components/tour/rail-tours"
 
 interface AppShellProps {
   children: ReactNode
@@ -58,15 +58,19 @@ export function AppShell({ children }: AppShellProps) {
   )
 
   // Where the right rail shows (xl+), "full screen" is its "A tocar" tab:
-  // the same cover, lyrics and queue without covering the page. The tour
-  // still walks through the real full-screen player.
+  // the same cover, lyrics and queue without covering the page. Most tours
+  // still walk through the real full-screen player; the ones written for
+  // the rail open its tab instead of toggling it.
   const [railTab, setRailTab] = React.useState<RailTab>("users")
   const { activeTourId } = useTour()
   const open = React.useCallback(() => {
-    const railShows =
-      supabaseConfigured && window.matchMedia("(min-width: 1280px)").matches
-    if (railShows && activeTourId === null) {
+    const rail = railShows()
+    if (rail && activeTourId === null) {
       setRailTab((tab) => (tab === "playing" ? "users" : "playing"))
+      return
+    }
+    if (rail && activeTourId !== null && RAIL_TOURS.has(activeTourId)) {
+      setRailTab("playing")
       return
     }
     setInitialPanel(null)

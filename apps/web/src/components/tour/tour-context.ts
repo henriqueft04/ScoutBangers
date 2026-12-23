@@ -59,6 +59,12 @@ export interface TourStep {
    */
   onEnter?: () => void
   unskippable?: boolean
+  /**
+   * Leave the step out when this says no, checked as the tour starts:
+   * for a step that only exists in one layout (the full-screen player
+   * on a phone, the "A tocar" panel on a computer).
+   */
+  when?: () => boolean
 }
 
 export interface TourContextValue {

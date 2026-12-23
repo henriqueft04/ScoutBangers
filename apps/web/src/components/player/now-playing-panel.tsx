@@ -102,6 +102,7 @@ function Lyrics({
           type="button"
           onClick={onOpen}
           aria-label="Abrir letra completa"
+          data-tour-id="player-lyrics"
           className="flex size-8 items-center justify-center rounded-full bg-black/20 transition-[background-color,transform] duration-150 hover:bg-black/30 focus-visible:ring-3 focus-visible:ring-white/40 focus-visible:outline-none active:scale-[0.94]"
         >
           <Maximize2 className="size-3.5" />
@@ -235,7 +236,11 @@ export function NowPlayingPanel({
 
       {/* Renders nothing for a song with no instrumental. */}
       <div className="flex shrink-0 justify-center empty:hidden">
-        <InstrumentalSegments songId={song.id} thumbId="rail-instrumental-thumb" />
+        <InstrumentalSegments
+          songId={song.id}
+          thumbId="rail-instrumental-thumb"
+          tourId="player-instrumental"
+        />
       </div>
 
       <Lyrics

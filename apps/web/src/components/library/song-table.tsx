@@ -61,6 +61,7 @@ function Row({
       data-current={isCurrent || undefined}
       // Tour: the same demo row as the list (song-list.tsx).
       data-tour-id={index === 7 ? "song-list-demo" : undefined}
+      data-song-id={song.id}
       onClick={() => onPlay(index)}
       className="group/row hover:bg-muted data-[current]:bg-accent cursor-pointer transition-colors duration-150"
     >

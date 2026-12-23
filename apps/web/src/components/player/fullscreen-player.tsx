@@ -495,7 +495,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
             instrumental offers it. A jam, or playing on another device,
             keeps the header for itself. */}
         {song && instrumental.available && !outputElsewhere && jam.status === "idle" ? (
-          <InstrumentalSegments songId={song.id} />
+          <InstrumentalSegments songId={song.id} tourId="player-instrumental" />
         ) : (
           <JamStatus />
         )}

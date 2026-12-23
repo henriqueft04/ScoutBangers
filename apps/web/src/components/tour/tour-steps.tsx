@@ -1,8 +1,10 @@
 import * as React from "react"
 import type { Profile } from "@/hooks/auth-context"
+import { setInstrumentalOn } from "@/lib/instrumental"
 import { FAVORITES_PLAYLIST_NAME } from "@/lib/playlist-saves"
 import { supabase } from "@/lib/supabase"
 
+import { railShows } from "./rail-tours"
 import type { TourStep } from "./tour-context"
 
 interface JokeOption {
@@ -830,6 +832,202 @@ export const CHORDS_TOUR: TourStep[] = [
   },
 ]
 
+const KARAOKE_JOKES: JokeOption[] = [
+  {
+    text: "A app agora canta por ti 🎤",
+    reply: "Quase!! Ainda não canta por ti, mas a partir de hoje cantas TU com ela 👀",
+    image: "/timido.webp",
+  },
+  {
+    text: "Dá para fazer lives agora!",
+    reply: "Isto não é o tik tok pá",
+    image: "/sideeye.webp",
+  },
+  {
+    text: "Nada, era só para te chatear 😴",
+    reply: "Ias ficar tão triste se fosse verdade... carrega em Seguinte, confia",
+    image: "/sad.webp",
+  },
+]
+
+/** The demo song for the karaoke tour: synced lyrics and an instrumental. */
+const KARAOKE_DEMO_SONG = "Crescer a Brincar"
+const KARAOKE_DEMO_ROW = '[data-song-id="1n_xz4inTLNTBaQVsm6YXFAlIuzNXBUeF"]'
+
+/** Play the demo song (falling back to the first song if it isn't listed). */
+function playKaraokeDemo(): void {
+  for (const row of document.querySelectorAll(KARAOKE_DEMO_ROW)) {
+    const r = row.getBoundingClientRect()
+    if (r.width <= 0 || r.height <= 0) continue
+    // Already the song in the player: clicking again would pause it.
+    if (row.querySelector("[data-current]") || row.hasAttribute("data-current")) return
+    const play = row.querySelector('button[aria-label^="Reproduzir"]')
+    if (play instanceof HTMLButtonElement) play.click()
+    else if (row instanceof HTMLElement) row.click()
+    return
+  }
+  playFirstSong()
+}
+
+
+/** Once the lyrics are open, jump to the first sung line so the karaoke shows. */
+function jumpToFirstSungLine(): void {
+  window.setTimeout(() => {
+    const line = document.querySelector("[data-karaoke-line]")
+    if (line instanceof HTMLButtonElement) line.click()
+  }, 700)
+}
+
+/** Everything in the update, for the recap at the end of its tour. */
+const KARAOKE_RECAP: { emoji: string; text: string }[] = [
+  { emoji: "🎤", text: "Karaoke: a letra acompanha a música, linha a linha" },
+  { emoji: "🎸", text: "Versão instrumental de (quase) todas as músicas" },
+  { emoji: "⬇️", text: "Transferir o instrumental para ouvires sem net" },
+  { emoji: "📝", text: "Letras automáticas nas músicas que não tinham" },
+  { emoji: "🙌", text: "Adiciona letras, sincroniza o karaoke e põe acordes" },
+  { emoji: "💻", text: "Novo visual no computador" },
+  { emoji: "⚡", text: "Estatísticas mais rápidas e muitos bugs a menos" },
+]
+
+const UPDATE_RECAP = (
+  <ul className="mt-2 flex flex-col gap-1.5">
+    {KARAOKE_RECAP.map(({ emoji, text }) => (
+      <li key={text} className="flex items-start gap-2 text-sm">
+        <span aria-hidden className="w-5 shrink-0 text-center">
+          {emoji}
+        </span>
+        <span>{text}</span>
+      </li>
+    ))}
+  </ul>
+)
+
+/**
+ * Shown once: the karaoke update, the biggest one yet. It plays a song,
+ * takes the voice out and puts it back, opens the karaoke, and ends with
+ * a recap of everything that came with it.
+ */
+export const KARAOKE_TOUR: TourStep[] = [
+  {
+    id: "karaoke-alarm",
+    target: null,
+    unskippable: true,
+    title: "🚨🚨 ALERTA: MEGA UPDATE 🚨🚨",
+    body: (
+      <>
+        <img
+          src="/passinho.gif"
+          alt=""
+          className="mb-3 max-h-40 w-full rounded-md object-contain"
+        />
+        Isto não é um update qualquer. É o MAIOR update da história do ScoutBangers (e provavelmente do CNE inteiro). Respira fundo e carrega em Seguinte.
+      </>
+    ),
+  },
+  {
+    id: "karaoke-guess",
+    target: null,
+    unskippable: true,
+    title: "Adivinha lá o que vem aí 🤔",
+    body: <JokeMultipleChoice options={KARAOKE_JOKES} />,
+  },
+  {
+    id: "karaoke-play",
+    target: KARAOKE_DEMO_ROW,
+    route: "/music",
+    title: "Primeiro, uma música 🎶",
+    body: `Para veres tudo a funcionar, vou pôr a tocar o "${KARAOKE_DEMO_SONG}". Carrega em Seguinte.`,
+    side: "top",
+    onAdvance: playKaraokeDemo,
+  },
+  {
+    id: "karaoke-player-bar",
+    target: '[data-tour-id="player-bar"]',
+    title: "Abre o leitor",
+    body: "Carrega em Seguinte para veres o que está a tocar.",
+    side: "top",
+    onAdvance: openFullscreenPlayer,
+  },
+  {
+    id: "karaoke-instrumental",
+    target: '[data-tour-id="player-instrumental"]',
+    title: "Com voz ou Instrumental 🎸",
+    body: "Novidade número 1: (quase) todas as músicas têm agora versão instrumental, sem a voz. Carrega em Seguinte e eu tiro-lhe a voz.",
+    side: "bottom",
+    onAdvance: () => setInstrumentalOn(true),
+  },
+  {
+    id: "karaoke-instrumental-on",
+    target: '[data-tour-id="player-instrumental"]',
+    title: "Ouviste?! 🤯",
+    body: "A mesma música, no mesmo sítio, mas sem voz. Perfeita para aprenderes a tocar, ou para seres tu a estrela. E sim, também dá para transferir o instrumental. Carrega em Seguinte e eu devolvo a voz.",
+    side: "bottom",
+    onAdvance: () => setInstrumentalOn(false),
+  },
+  {
+    id: "karaoke-lyrics-button",
+    target: '[data-tour-id="player-lyrics"]',
+    title: "E agora, o prato principal...",
+    body: "Carrega em Seguinte para abrires a letra.",
+    side: "top",
+    onAdvance: openLyricsPanel,
+  },
+  {
+    id: "karaoke-shown",
+    target: null,
+    title: "KARAOKE!!! 🎤🎤🎤",
+    body: "A linha que está a ser cantada acende-se e a letra vai andando sozinha com a música. Toca numa linha para saltares para essa parte.",
+    onEnter: jumpToFirstSungLine,
+  },
+  {
+    id: "karaoke-contribute",
+    target: null,
+    title: "O karaoke é feito por todos 🙌",
+    body: "Falta a letra a alguma música, ou o karaoke está fora de tempo? Aqui na letra carrega em Adicionar letra ou Sugerir sincronização e marca as linhas enquanto ouves. Também podes pôr os acordes. Depois de aprovado, fica para toda a gente. Carrega em Seguinte para fechar a letra.",
+    onAdvance: closeLyricsPanel,
+  },
+  {
+    id: "karaoke-close",
+    target: '[data-tour-id="fullscreen-close"]',
+    // On a computer the player is the "A tocar" panel: nothing to close.
+    when: () => !railShows(),
+    title: "Fecha o leitor",
+    body: "Toca na seta para fechares o leitor. Ainda há mais!",
+    side: "bottom",
+    advanceOn: "click",
+  },
+  {
+    id: "karaoke-auto",
+    target: null,
+    title: "Letras para (quase) tudo 📝",
+    body: "As músicas que não tinham letra mostram agora uma letra transcrita automaticamente, com um aviso, porque pode ter uns erros visto que eu corri isto em modelos no meu computador 🤓. Se vires alguma coisa mal, carrega em Corrigir letra e ajudas toda a gente.",
+  },
+  {
+    id: "karaoke-desktop",
+    target: null,
+    title: "E no computador? 💻",
+    body: "A app ficou muito mais bonita no PC: o que está a tocar fica sempre à mão ao lado, com a capa, a letra e a fila, e a página inicial ganhou um destaque para o número 1.",
+  },
+  {
+    id: "karaoke-recap",
+    target: null,
+    title: "Resumindo, tudo isto 👇",
+    body: UPDATE_RECAP,
+  },
+  {
+    id: "karaoke-outro",
+    target: null,
+    title: "Toca a cantar! 🤟🎄",
+    body: "Este update deu MUITO trabalho, por isso espero mesmo que gostem. Como sempre, se alguma coisa estiver partida avisem-me yha. Bom Natal e boas cantorias!",
+  },
+  {
+    id: "karaoke-shoutout",
+    target: null,
+    title: "Um shoutout especial 🫡",
+    body: "Um obrigado gigante ao Vicente Coelho, que deu uma ajuda enorme neste update: foi ele que teve a ideia e começou o código do karaoke, desde adicionares a letra de uma música a marcares cada linha enquanto ela toca. Palmas para o Vicente!! 👏👏👏",
+  },
+]
+
 export const TOURS: Record<string, TourStep[]> = {
   main: MAIN_TOUR,
   update: UPDATE_TOUR,
@@ -838,6 +1036,7 @@ export const TOURS: Record<string, TourStep[]> = {
   artists: ARTISTS_TOUR,
   connect: CONNECT_TOUR,
   chords: CHORDS_TOUR,
+  karaoke: KARAOKE_TOUR,
 }
 
 /** A profile flag recording that an update tour has been seen. */
@@ -856,4 +1055,5 @@ export const UPDATE_TOURS: readonly { id: string; seenColumn: UpdateTourColumn }
   { id: "artists", seenColumn: "artists_tour_seen" },
   { id: "connect", seenColumn: "connect_tour_seen" },
   { id: "chords", seenColumn: "chords_tour_seen" },
+  { id: "karaoke", seenColumn: "karaoke_tour_seen" },
 ]

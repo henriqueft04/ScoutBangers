@@ -87,6 +87,7 @@ export function KaraokeView({
             <button
               key={i}
               type="button"
+              data-karaoke-line
               aria-current={i === current ? "true" : undefined}
               onClick={() => {
                 if (!active || line.t === null) return

@@ -57,14 +57,17 @@ export function InstrumentalSwitch({ songId }: { songId: string }) {
 export function InstrumentalSegments({
   songId,
   thumbId = "instrumental-segment-thumb",
+  tourId,
 }: {
   songId: string
   /** Set where another group may be on screen at the same time. */
   thumbId?: string
+  /** `data-tour-id`, for a tour step to point at the switch. */
+  tourId?: string
 }) {
   const { available } = useInstrumental(songId)
   if (!available) return null
-  return <InstrumentalModeSegments thumbId={thumbId} />
+  return <InstrumentalModeSegments thumbId={thumbId} tourId={tourId} />
 }
 
 /**
@@ -72,12 +75,19 @@ export function InstrumentalSegments({
  * to whatever plays next that has an instrumental. `thumbId` keeps this
  * group's sliding thumb apart from any other on screen.
  */
-export function InstrumentalModeSegments({ thumbId }: { thumbId: string }) {
+export function InstrumentalModeSegments({
+  thumbId,
+  tourId,
+}: {
+  thumbId: string
+  tourId?: string
+}) {
   const { on } = useInstrumental(undefined)
   return (
     <div
       role="radiogroup"
       aria-label="Versão"
+      data-tour-id={tourId}
       className="bg-foreground/[0.08] inline-flex items-center rounded-full p-0.5 text-xs font-semibold"
     >
       <Segment
