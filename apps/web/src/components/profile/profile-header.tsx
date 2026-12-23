@@ -15,6 +15,9 @@ import { ScoutBadge } from "@/components/profile/scout-badge"
  * only view passes a `topLeftSlot` (the "Voltar" pill) instead.
  */
 
+const COLUMN_BANNER = "2xl:aspect-[3/1] 2xl:h-auto 2xl:rounded-none"
+const COLUMN_AVATAR = "2xl:-mt-12 2xl:size-24"
+
 interface ProfileHeaderProps {
   displayName: string
   avatarUrl: string | null
@@ -30,6 +33,12 @@ interface ProfileHeaderProps {
   topLeftSlot?: React.ReactNode
   /** Slot for buttons under the name — e.g. sign-out, edit link. */
   bottomSlot?: React.ReactNode
+  /**
+   * On a wide screen the header is the top of a side column, not of the
+   * page: the banner keeps its own 3:1 shape at the column's width, and the
+   * avatar and name come down in size to match it.
+   */
+  column?: boolean
   /** When provided, banner + avatar become buttons that fire these
    *  handlers, and a pencil/spinner is shown on each. */
   editable?: {
@@ -51,6 +60,7 @@ export function ProfileHeader({
   subtitle,
   topLeftSlot,
   bottomSlot,
+  column = false,
   editable,
 }: ProfileHeaderProps) {
   const initial = displayName.charAt(0).toUpperCase()
@@ -128,12 +138,20 @@ export function ProfileHeader({
           onClick={editable.onBannerPick}
           disabled={editable.uploadingBanner}
           aria-label="Alterar imagem de capa"
-          className="group bg-muted relative block h-44 w-full overflow-hidden md:h-60 md:rounded-b-xl"
+          className={cn(
+            "group bg-muted relative block h-44 w-full overflow-hidden md:h-60 md:rounded-b-xl",
+            column && COLUMN_BANNER
+          )}
         >
           {bannerInner}
         </button>
       ) : (
-        <div className="bg-muted relative h-44 w-full overflow-hidden md:h-60 md:rounded-b-xl">
+        <div
+          className={cn(
+            "bg-muted relative h-44 w-full overflow-hidden md:h-60 md:rounded-b-xl",
+            column && COLUMN_BANNER
+          )}
+        >
           {bannerInner}
           {topLeftSlot ? (
             <div className="absolute top-3 left-3">{topLeftSlot}</div>
@@ -148,17 +166,30 @@ export function ProfileHeader({
             onClick={editable.onAvatarPick}
             disabled={editable.uploadingAvatar}
             aria-label="Alterar foto de perfil"
-            className="group border-background relative -mt-14 size-28 shrink-0 rounded-full border-4 shadow-sm md:size-32"
+            className={cn(
+              "group border-background relative -mt-14 size-28 shrink-0 rounded-full border-4 shadow-sm md:size-32",
+              column && COLUMN_AVATAR
+            )}
           >
             {avatarInner}
           </button>
         ) : (
-          <div className="border-background relative -mt-14 size-28 shrink-0 overflow-hidden rounded-full border-4 shadow-sm md:size-32">
+          <div
+            className={cn(
+              "border-background relative -mt-14 size-28 shrink-0 overflow-hidden rounded-full border-4 shadow-sm md:size-32",
+              column && COLUMN_AVATAR
+            )}
+          >
             {avatarInner}
           </div>
         )}
 
-        <h1 className="text-foreground mt-1 text-center text-2xl font-semibold tracking-tight md:text-3xl">
+        <h1
+          className={cn(
+            "text-foreground mt-1 text-center text-2xl font-semibold tracking-tight text-balance md:text-3xl",
+            column && "2xl:text-2xl"
+          )}
+        >
           {displayName}
         </h1>
         <ScoutBadge

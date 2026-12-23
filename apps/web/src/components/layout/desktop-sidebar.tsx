@@ -26,7 +26,7 @@ export function DesktopSidebar() {
   return (
     <aside
       aria-label="Navegação"
-      className="bg-background/60 sticky top-0 hidden h-svh w-56 shrink-0 flex-col gap-2 overflow-y-auto border-r border-border px-3 py-4 pb-28 lg:flex"
+      className="bg-background/60 sticky top-0 hidden h-svh w-56 shrink-0 flex-col gap-2 overflow-hidden border-r border-border px-3 py-4 pb-28 lg:flex"
     >
       <Link
         to="/"

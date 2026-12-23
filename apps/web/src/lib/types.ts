@@ -16,6 +16,11 @@ export interface Song {
    */
   artist?: string
   album?: string
+  /**
+   * There is a version without the voices (see song-catalog.ts), played
+   * instead of the song while instrumental mode is on.
+   */
+  instrumental?: boolean
   mimeType: string
   size: number
   /** Last edit (retag, new cover, re-upload). Not when it was added. */
@@ -111,6 +116,8 @@ export interface PlayerActions {
   next: () => void
   prev: () => void
   seek: (seconds: number) => void
+  /** The playback position right now: `position` is only as fresh as the last `timeupdate` (up to 250 ms old). */
+  getPosition: () => number
   setVolume: (volume: number) => void
   toggleMute: () => void
   toggleShuffle: () => void

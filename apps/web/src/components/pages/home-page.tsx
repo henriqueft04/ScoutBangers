@@ -3,11 +3,14 @@ import { AnimatePresence, motion } from "framer-motion"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { KaraokeCard } from "@/components/home/karaoke-card"
+import { TopShowcase } from "@/components/home/top-showcase"
 import { EmptyState } from "@/components/library/empty-state"
 import { FriendsFeed } from "@/components/library/friends-feed"
 import { SongRow } from "@/components/library/song-row"
 import { WrappedBanner } from "@/components/wrapped/wrapped-banner"
 import { usePlayer } from "@/hooks/usePlayer"
+import { useWideLayout } from "@/hooks/useWideLayout"
 import { newestFirst } from "@/lib/sort"
 import { getCached, setCached } from "@/lib/storage"
 import { supabaseConfigured } from "@/lib/supabase"
@@ -79,6 +82,7 @@ export function HomePage() {
   >(() => ({ week: peekChart("week"), all: peekChart("all") }))
   const [rpcError, setRpcError] = React.useState<string | null>(null)
   const [limit, setLimit] = React.useState<10 | 15 | 20>(10)
+  const wide = useWideLayout()
   // Tick changes when the playing song changes — used to refresh the chart
   // so it follows what the user listens to without leaving the page. The
   // cache decides whether that is worth a request (see CHART_MAX_AGE_MS).
@@ -190,9 +194,11 @@ export function HomePage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-3 pt-3 pb-4 md:px-6 md:pt-4">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-3 pt-3 pb-4 md:px-6 md:pt-4 2xl:max-w-[96rem] 2xl:gap-7 2xl:px-10 2xl:pt-6">
       <h1 className="sr-only">Início</h1>
-      <WrappedBanner />
+      {/* On a wide screen the chart leads and this sits under it, beside
+          the karaoke card. */}
+      {wide ? null : <WrappedBanner />}
 
       <div className="xl:hidden">
         <FriendsFeed />
@@ -249,8 +255,16 @@ export function HomePage() {
               : "Ainda não há reproduções registadas — começa a ouvir para alimentar o top."
           }
         />
+      ) : wide ? (
+        <TopShowcase
+          songs={display}
+          currentSongId={
+            currentIndex !== null ? songs[currentIndex]?.id : undefined
+          }
+          isPlaying={isPlaying}
+          onPlay={handlePlay}
+        />
       ) : (
-        <>
           <ul role="list" className="flex flex-col gap-px py-1">
             <AnimatePresence initial={false}>
               {display.map((song, index) => (
@@ -279,7 +293,8 @@ export function HomePage() {
               ))}
             </AnimatePresence>
           </ul>
-          {full.length > 10 && (
+      )}
+      {display.length > 0 && full.length > 10 ? (
             <div className="flex justify-center gap-4">
               {limit < 20 && full.length > limit && (
                 <button
@@ -302,9 +317,18 @@ export function HomePage() {
                 </button>
               )}
             </div>
-          )}
-        </>
-      )}
+      ) : null}
+      {wide ? (
+        <div className="grid grid-cols-3 gap-5">
+          {/* Wrapped is seasonal: out of season the card takes the row. */}
+          <div className="col-span-2 grid empty:hidden">
+            <WrappedBanner />
+          </div>
+          <div className="grid only:col-span-3">
+            <KaraokeCard />
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

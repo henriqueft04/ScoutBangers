@@ -61,16 +61,22 @@ interface FetchState<T> {
   error: string | null
 }
 
+/**
+ * The last answer for each call (name and arguments), for this visit. Going
+ * back to a period already seen ("Semana" → "Sempre" → "Semana") shows it at
+ * once while it refreshes, instead of loading again from nothing.
+ */
+const lastAnswers = new Map<string, unknown>()
+
 function useRpc<T>(
   enabled: boolean,
+  key: string,
   fetcher: () => Promise<{ data: T | null; error: { message: string } | null }>,
-  deps: React.DependencyList,
   pollIntervalMs?: number
 ): FetchState<T> {
-  const [state, setState] = React.useState<FetchState<T>>({
-    data: null,
-    loading: enabled,
-    error: null,
+  const [state, setState] = React.useState<FetchState<T>>(() => {
+    const known = lastAnswers.get(key) as T | undefined
+    return { data: known ?? null, loading: enabled && !known, error: null }
   })
   const fetcherRef = React.useRef(fetcher)
   React.useEffect(() => {
@@ -86,7 +92,9 @@ function useRpc<T>(
     let cancelled = false
     const run = async (showLoading = true) => {
       if (showLoading) {
-        setState((prev) => ({ ...prev, loading: true, error: null }))
+        const known = lastAnswers.get(key) as T | undefined
+        // Known: show it while it refreshes, with no loading state.
+        setState({ data: known ?? null, loading: !known, error: null })
       }
       const { data, error } = await fetcherRef.current()
       if (cancelled) return
@@ -94,6 +102,7 @@ function useRpc<T>(
         setState({ data: null, loading: false, error: error.message })
         return
       }
+      if (data !== null) lastAnswers.set(key, data)
       setState({ data, loading: false, error: null })
     }
     void run()
@@ -116,83 +125,111 @@ function useRpc<T>(
       document.removeEventListener("visibilitychange", onVisibility)
       if (intervalId) clearInterval(intervalId)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, pollIntervalMs, ...deps])
+  }, [enabled, pollIntervalMs, key])
 
   return state
 }
 
 export function useStatsSummary(period: StatsPeriod) {
-  return useRpc<SummaryRow>(supabaseConfigured, async () => {
-    if (!supabase) return { data: null, error: null }
-    const { data, error } = await supabase.rpc("stats_summary", { period })
-    if (error) return { data: null, error }
-    return { data: (data?.[0] ?? null) as SummaryRow | null, error: null }
-  }, [period], 10000)
+  return useRpc<SummaryRow>(
+    supabaseConfigured,
+    JSON.stringify(["stats_summary", period]),
+    async () => {
+      if (!supabase) return { data: null, error: null }
+      const { data, error } = await supabase.rpc("stats_summary", { period })
+      if (error) return { data: null, error }
+      return { data: (data?.[0] ?? null) as SummaryRow | null, error: null }
+    },
+    10000
+  )
 }
 
 export function useTopListeners(period: StatsPeriod, lim = 10) {
-  return useRpc<ListenerRow[]>(supabaseConfigured, async () => {
-    if (!supabase) return { data: null, error: null }
-    const { data, error } = await supabase.rpc("stats_top_listeners", {
-      period,
-      lim,
-    })
-    if (error) return { data: null, error }
-    return { data: (data ?? []) as ListenerRow[], error: null }
-  }, [period, lim])
+  return useRpc<ListenerRow[]>(
+    supabaseConfigured,
+    JSON.stringify(["stats_top_listeners", period, lim]),
+    async () => {
+      if (!supabase) return { data: null, error: null }
+      const { data, error } = await supabase.rpc("stats_top_listeners", {
+        period,
+        lim,
+      })
+      if (error) return { data: null, error }
+      return { data: (data ?? []) as ListenerRow[], error: null }
+    }
+  )
 }
 
 export function useTopArtists(days: number | null, lim = 10) {
-  return useRpc<ArtistRow[]>(supabaseConfigured, async () => {
-    if (!supabase) return { data: null, error: null }
-    const { data, error } = await supabase.rpc("stats_top_artists", {
-      days,
-      lim,
-    })
-    if (error) return { data: null, error }
-    return { data: (data ?? []) as ArtistRow[], error: null }
-  }, [days, lim])
+  return useRpc<ArtistRow[]>(
+    supabaseConfigured,
+    JSON.stringify(["stats_top_artists", days, lim]),
+    async () => {
+      if (!supabase) return { data: null, error: null }
+      const { data, error } = await supabase.rpc("stats_top_artists", {
+        days,
+        lim,
+      })
+      if (error) return { data: null, error }
+      return { data: (data ?? []) as ArtistRow[], error: null }
+    }
+  )
 }
 
 export function usePlaysPerDay(days: number | null = 30) {
-  return useRpc<DailyRow[]>(supabaseConfigured, async () => {
-    if (!supabase) return { data: null, error: null }
-    const { data, error } = await supabase.rpc("stats_plays_per_day", { days })
-    if (error) return { data: null, error }
-    return { data: (data ?? []) as DailyRow[], error: null }
-  }, [days])
+  return useRpc<DailyRow[]>(
+    supabaseConfigured,
+    JSON.stringify(["stats_plays_per_day", days]),
+    async () => {
+      if (!supabase) return { data: null, error: null }
+      const { data, error } = await supabase.rpc("stats_plays_per_day", { days })
+      if (error) return { data: null, error }
+      return { data: (data ?? []) as DailyRow[], error: null }
+    }
+  )
 }
 
 export function useTopSongs(period: StatsPeriod, lim = 10) {
-  return useRpc<SongCountRow[]>(supabaseConfigured, async () => {
-    if (!supabase) return { data: null, error: null }
-    const { data, error } = await supabase.rpc("stats_top_songs", {
-      period,
-      lim,
-    })
-    if (error) return { data: null, error }
-    return { data: (data ?? []) as SongCountRow[], error: null }
-  }, [period, lim])
+  return useRpc<SongCountRow[]>(
+    supabaseConfigured,
+    JSON.stringify(["stats_top_songs", period, lim]),
+    async () => {
+      if (!supabase) return { data: null, error: null }
+      const { data, error } = await supabase.rpc("stats_top_songs", {
+        period,
+        lim,
+      })
+      if (error) return { data: null, error }
+      return { data: (data ?? []) as SongCountRow[], error: null }
+    }
+  )
 }
 
 export function useListenersByRegion(period: StatsPeriod, lim = 10) {
-  return useRpc<RegionRow[]>(supabaseConfigured, async () => {
-    if (!supabase) return { data: null, error: null }
-    const { data, error } = await supabase.rpc("stats_listeners_by_region", {
-      period,
-      lim,
-    })
-    if (error) return { data: null, error }
-    return { data: (data ?? []) as RegionRow[], error: null }
-  }, [period, lim])
+  return useRpc<RegionRow[]>(
+    supabaseConfigured,
+    JSON.stringify(["stats_listeners_by_region", period, lim]),
+    async () => {
+      if (!supabase) return { data: null, error: null }
+      const { data, error } = await supabase.rpc("stats_listeners_by_region", {
+        period,
+        lim,
+      })
+      if (error) return { data: null, error }
+      return { data: (data ?? []) as RegionRow[], error: null }
+    }
+  )
 }
 
 export function useUsersByRegion(lim = 10) {
-  return useRpc<RegionUserRow[]>(supabaseConfigured, async () => {
-    if (!supabase) return { data: null, error: null }
-    const { data, error } = await supabase.rpc("stats_users_by_region", { lim })
-    if (error) return { data: null, error }
-    return { data: (data ?? []) as RegionUserRow[], error: null }
-  }, [lim])
+  return useRpc<RegionUserRow[]>(
+    supabaseConfigured,
+    JSON.stringify(["stats_users_by_region", lim]),
+    async () => {
+      if (!supabase) return { data: null, error: null }
+      const { data, error } = await supabase.rpc("stats_users_by_region", { lim })
+      if (error) return { data: null, error }
+      return { data: (data ?? []) as RegionUserRow[], error: null }
+    }
+  )
 }

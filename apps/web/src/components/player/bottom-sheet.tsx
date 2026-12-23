@@ -11,6 +11,8 @@ interface BottomSheetProps {
   ariaLabel: string
   children: React.ReactNode
   className?: string
+  /** Classes for the backdrop layer, e.g. `fixed z-50` to cover the page. */
+  overlayClassName?: string
 }
 
 /**
@@ -24,7 +26,8 @@ interface BottomSheetProps {
  *   - On desktop the pill is hidden — close via the X inside the
  *     panel or by clicking outside.
  *
- * Used by the queue and lyrics panels of the fullscreen player.
+ * Used by the queue and lyrics panels of the fullscreen player, and by
+ * the queue opened over the page.
  * Animated open/close via framer-motion's spring + slide.
  *
  * The actual conditional `{open ? <BottomSheet /> : null}` rendering
@@ -37,6 +40,7 @@ export function BottomSheet({
   ariaLabel,
   children,
   className,
+  overlayClassName,
 }: BottomSheetProps) {
   const dragControls = useDragControls()
 
@@ -58,7 +62,10 @@ export function BottomSheet({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2, ease: "easeOut" }}
-      className="absolute inset-0 z-10 flex items-end justify-center md:items-center md:p-6"
+      className={cn(
+        "absolute inset-0 z-10 flex items-end justify-center md:items-center md:p-6",
+        overlayClassName
+      )}
       onClick={onClose}
       onTouchStart={(event) => event.stopPropagation()}
       onTouchMove={(event) => event.stopPropagation()}

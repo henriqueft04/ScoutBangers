@@ -134,7 +134,10 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
   }, [user, profile])
 
   const steps: TourStep[] = React.useMemo(
-    () => (activeTourId ? TOURS[activeTourId] ?? [] : []),
+    () =>
+      activeTourId
+        ? (TOURS[activeTourId] ?? []).filter((step) => step.when?.() ?? true)
+        : [],
     [activeTourId]
   )
   const currentStep = steps[stepIndex] ?? null

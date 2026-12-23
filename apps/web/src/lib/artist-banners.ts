@@ -87,6 +87,16 @@ export async function listPendingBanners(): Promise<PendingBanner[]> {
   return (await (await adminFetch("pending")).json()) as PendingBanner[]
 }
 
+/** Admin: suggestions rejected in the last week that can still be restored. */
+export async function listRejectedBanners(): Promise<PendingBanner[]> {
+  return (await (await adminFetch("rejected")).json()) as PendingBanner[]
+}
+
+/** Admin: puts a rejected suggestion back among those waiting for approval. */
+export async function restoreBanner(id: string): Promise<void> {
+  await adminFetch(`${encodeURIComponent(id)}/restore`, { method: "POST" })
+}
+
 /** Admin: approve or reject a suggestion. */
 export async function decideBanner(
   id: string,

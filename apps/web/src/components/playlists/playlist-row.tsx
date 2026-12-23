@@ -21,6 +21,57 @@ interface PlaylistRowProps {
   action?: React.ReactNode
 }
 
+/** Columns of cover tiles for a wide screen; one of PlaylistRow below it. */
+export const PLAYLIST_GRID =
+  "grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-x-5 gap-y-7"
+
+/**
+ * The same playlist as a cover with its name under it, for the wide-screen
+ * grids. Takes what PlaylistRow takes (`action` has no place here).
+ */
+export function PlaylistTile({
+  id,
+  name,
+  ownerName,
+  songCount,
+  saveCount,
+  coverUrl,
+  previewSongIds,
+  icon,
+  kindLabel,
+}: PlaylistRowProps) {
+  const details = [
+    ownerName ? `de ${ownerName}` : null,
+    kindLabel ?? null,
+    `${songCount} ${songCount === 1 ? "música" : "músicas"}`,
+    saveCount
+      ? `${saveCount} ${saveCount === 1 ? "guardou" : "guardaram"}`
+      : null,
+  ].filter(Boolean)
+  return (
+    <Link
+      to={`/playlists/${id}`}
+      className="group/tile focus-visible:ring-ring/40 flex min-w-0 flex-col gap-2.5 rounded-xl transition-transform duration-150 ease-[var(--ease-out)] focus-visible:ring-3 focus-visible:outline-none active:scale-[0.98]"
+    >
+      <PlaylistThumb
+        seed={id}
+        coverUrl={coverUrl}
+        previewSongIds={previewSongIds}
+        className="w-full rounded-xl transition-opacity duration-150 group-hover/tile:opacity-90"
+      />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-foreground flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+          {icon}
+          <span className="truncate">{playlistDisplayName(name)}</span>
+        </span>
+        <span className="text-muted-foreground truncate text-xs">
+          {details.join(" · ")}
+        </span>
+      </span>
+    </Link>
+  )
+}
+
 /** Shared row for the "As minhas", "Guardadas" and "Descobrir" lists. */
 export function PlaylistRow({
   id,

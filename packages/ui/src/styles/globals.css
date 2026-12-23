@@ -253,8 +253,26 @@
 /* The "Instalar" pill floats under the header on phones and tablets;
    while it's there, the page starts below it instead of under it. */
 @media (width < 64rem) {
+  html[data-install-pill] {
+    /* For what sticks under the header: it stops below the pill's row. */
+    --install-pill-row: 2.5rem;
+  }
   html[data-install-pill] main {
-    padding-top: 2.5rem;
+    padding-top: var(--install-pill-row);
+  }
+  /* The pill's row stays solid, under the pill: what scrolls up passes
+     behind it, so a bar stuck below it (the songs search) has nothing
+     showing above it. At the top of the page the row is main's padding,
+     so this covers nothing. */
+  html[data-install-pill] main::before {
+    content: "";
+    position: fixed;
+    inset-inline: 0;
+    top: var(--header-height, 3.5rem);
+    height: var(--install-pill-row);
+    background: var(--background);
+    z-index: 10;
+    pointer-events: none;
   }
 }
 

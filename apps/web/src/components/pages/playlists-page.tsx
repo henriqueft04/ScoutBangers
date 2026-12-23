@@ -9,9 +9,14 @@ import { SignInDialog } from "@/components/auth/sign-in-dialog"
 import { EmptyState } from "@/components/library/empty-state"
 import { DiscoverPlaylists } from "@/components/playlists/discover-playlists"
 import { PlaylistInvites } from "@/components/playlists/playlist-invites"
-import { PlaylistRow } from "@/components/playlists/playlist-row"
+import {
+  PLAYLIST_GRID,
+  PlaylistRow,
+  PlaylistTile,
+} from "@/components/playlists/playlist-row"
 import { SavedPlaylistsSection } from "@/components/playlists/saved-playlists-section"
 import { useAuth } from "@/hooks/useAuth"
+import { useWideLayout } from "@/hooks/useWideLayout"
 import { friendlyError } from "@/lib/api-error"
 import { FAVORITES_PLAYLIST_NAME, myPlaylistsOverview } from "@/lib/playlist-saves"
 import { getCached, getStaleCached, setCached } from "@/lib/storage"
@@ -140,6 +145,16 @@ export function PlaylistsPage() {
   const tab = searchParams.get("tab") === "descobrir" ? "descobrir" : "minhas"
   const setTab = (next: "minhas" | "descobrir") =>
     setSearchParams(next === "minhas" ? {} : { tab: next }, { replace: true })
+  // Wide screens show both lists on one page, as sections, with no tabs.
+  const wide = useWideLayout()
+  const Item = wide ? PlaylistTile : PlaylistRow
+  const discoverRef = React.useRef<HTMLElement | null>(null)
+  // A link to the "descobrir" tab lands on that section instead.
+  React.useEffect(() => {
+    if (wide && tab === "descobrir" && user) {
+      discoverRef.current?.scrollIntoView({ block: "start" })
+    }
+  }, [wide, tab, user])
 
   // Hydrate from cache the moment we know who the user is — before the
   // network fetch below even starts. Prefer fresh cache, fall back to
@@ -222,7 +237,7 @@ export function PlaylistsPage() {
 
   if (!user) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 pt-6 md:px-6">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-3 pt-6 md:px-6 2xl:max-w-[96rem] 2xl:px-10">
         <PageTitle>
           Playlists
         </PageTitle>
@@ -241,12 +256,12 @@ export function PlaylistsPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-3 pt-3 pb-4 md:px-6 md:pt-4">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-3 pt-3 pb-4 md:px-6 md:pt-4 2xl:max-w-[96rem] 2xl:gap-6 2xl:px-10 2xl:pt-6">
       <header className="flex items-center justify-between">
         <PageTitle>
           Playlists
         </PageTitle>
-        {tab === "minhas" ? (
+        {tab === "minhas" || wide ? (
           <Button
             type="button"
             size="sm"
@@ -259,9 +274,18 @@ export function PlaylistsPage() {
         ) : null}
       </header>
 
-      <TabBar tab={tab} onChange={setTab} />
+      {wide ? (
+        <h2
+          data-tour-id="playlists-tabs"
+          className="font-heading text-foreground self-start text-xl font-bold tracking-tight"
+        >
+          As minhas
+        </h2>
+      ) : (
+        <TabBar tab={tab} onChange={setTab} />
+      )}
 
-      {tab === "descobrir" ? (
+      {tab === "descobrir" && !wide ? (
         <DiscoverPlaylists />
       ) : (
         <>
@@ -338,7 +362,7 @@ export function PlaylistsPage() {
             <ul
               role="list"
               data-tour-id="playlists-list"
-              className="flex flex-col gap-1"
+              className={wide ? PLAYLIST_GRID : "flex flex-col gap-1"}
             >
               {[...playlists]
                 .sort(
@@ -347,8 +371,8 @@ export function PlaylistsPage() {
                     Number(a.name === FAVORITES_PLAYLIST_NAME)
                 )
                 .map((playlist) => (
-                  <li key={playlist.id}>
-                    <PlaylistRow
+                  <li key={playlist.id} className="min-w-0">
+                    <Item
                       id={playlist.id}
                       name={playlist.name}
                       ownerName={
@@ -394,6 +418,27 @@ export function PlaylistsPage() {
           <SavedPlaylistsSection userId={user.id} />
         </>
       )}
+
+      {wide ? (
+        <section
+          ref={discoverRef}
+          aria-labelledby="playlists-discover-title"
+          className="mt-6 flex scroll-mt-6 flex-col gap-4"
+        >
+          <div className="flex items-baseline gap-2.5">
+            <h2
+              id="playlists-discover-title"
+              className="font-heading text-foreground text-xl font-bold tracking-tight"
+            >
+              Descobrir
+            </h2>
+            <p className="text-muted-foreground text-sm">
+              Playlists públicas de outras pessoas
+            </p>
+          </div>
+          <DiscoverPlaylists />
+        </section>
+      ) : null}
     </div>
   )
 }

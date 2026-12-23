@@ -207,7 +207,13 @@ class AudioEngine {
       return
     }
     const gain = this.context.createGain()
-    gain.gain.value = 1
+    // From here the gain is the volume. Whatever was set on the element
+    // before the engine started (a saved volume, 0 for a saved mute) moves
+    // onto it, and the element itself plays at full volume, unmuted:
+    // otherwise unmuting, which only moves the gain, stayed silent.
+    gain.gain.value = audio.muted ? 0 : audio.volume
+    audio.volume = 1
+    audio.muted = false
     source.connect(gain)
     gain.connect(this.context.destination)
     this.decks.set(audio, { source, gain, fadeUntil: 0 })

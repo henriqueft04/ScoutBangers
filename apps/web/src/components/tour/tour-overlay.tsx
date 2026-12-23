@@ -214,13 +214,20 @@ export function TourOverlay({ step }: OverlayProps) {
   // Scroll the target into view when a new step starts. Without this,
   // the spotlight would animate to an offscreen rect and the tooltip
   // would pin against the viewport edge.
+  // Once per step, as soon as the target is found: a step that navigates
+  // first (route) only finds it after the page has loaded.
+  const found = rect !== null
+  const scrolledForRef = React.useRef<string | null>(null)
   React.useEffect(() => {
-    if (!step.target) return
-    const el = document.querySelector(step.target)
-    if (el instanceof HTMLElement) {
+    if (!step.target || !found || scrolledForRef.current === step.id) return
+    scrolledForRef.current = step.id
+    for (const el of document.querySelectorAll(step.target)) {
+      const r = el.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0) continue
       el.scrollIntoView({ behavior: "smooth", block: "center" })
+      return
     }
-  }, [step.target, step.id])
+  }, [step.target, step.id, found])
 
   // Target-not-found fallback: if a selector step never resolves to an
   // element (e.g. the home stats button only exists on the mobile

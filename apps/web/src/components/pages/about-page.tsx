@@ -244,7 +244,7 @@ export function AboutPage() {
               </li>
               <li>
                 <strong className="text-foreground">Transfere as músicas em Wi-Fi.</strong>{" "}
-                Vai a "Perfil" → "Transferências offline" → toca em "Transferir".
+                Vai a "Perfil" → "Definições" → "Transferências para offline" → toca em "Transferir".
                 Depois a música toca instantaneamente, mesmo sem internet, e
                 não consome dados móveis.
               </li>
@@ -298,7 +298,7 @@ export function AboutPage() {
                 </p>
                 <p className="text-muted-foreground mt-1">
                   Cada música tem de ser carregada do Drive na primeira vez.
-                  Se a transferires (Perfil → Transferências), passa a tocar
+                  Se a transferires (Perfil → Definições → Transferências), passa a tocar
                   instantaneamente nas vezes seguintes.
                 </p>
               </div>
@@ -319,7 +319,7 @@ export function AboutPage() {
                   Quero apagar tudo o que tenho transferido.
                 </p>
                 <p className="text-muted-foreground mt-1">
-                  Vai a Perfil → Transferências offline → "Remover tudo".
+                  Vai a Perfil → Definições → Transferências para offline → "Remover tudo".
                   Isto não apaga as músicas do Drive, só o que está guardado
                   no teu dispositivo.
                 </p>

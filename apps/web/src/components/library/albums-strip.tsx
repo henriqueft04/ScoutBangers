@@ -32,7 +32,7 @@ function AlbumCard({ album, selected, onSelect }: AlbumCardProps) {
     <li
       ref={ref}
       data-artist={displayArtist(album.cover)}
-      className="w-22 shrink-0 snap-start"
+      className="w-22 shrink-0 snap-start 2xl:w-36"
     >
       <button
         type="button"
@@ -43,15 +43,15 @@ function AlbumCard({ album, selected, onSelect }: AlbumCardProps) {
         <TrackArtwork
           meta={meta}
           className={cn(
-            "size-22 rounded-md",
+            "size-22 rounded-md 2xl:size-36 2xl:rounded-lg",
             selected && "ring-primary ring-2 ring-offset-2"
           )}
         />
         <span className="min-w-0">
-          <span className="text-foreground block truncate text-xs font-medium">
+          <span className="text-foreground block truncate text-xs font-medium 2xl:text-sm">
             {album.name}
           </span>
-          <span className="text-muted-foreground block text-[11px]">
+          <span className="text-muted-foreground block text-[11px] 2xl:text-xs">
             {album.songs.length} músicas
           </span>
         </span>
@@ -72,12 +72,12 @@ export function AlbumsStrip({
       data-tour-id="library-albums"
       className="flex flex-col gap-2"
     >
-      <h2 className="text-foreground text-sm font-semibold tracking-tight">
+      <h2 className="text-foreground text-sm font-semibold tracking-tight 2xl:font-heading 2xl:text-xl 2xl:font-bold">
         Álbuns
       </h2>
       <ul
         role="list"
-        className="-mx-3 flex snap-x scroll-pl-3 gap-3 overflow-x-auto px-3 pt-1.5 pb-1 md:mx-0 md:scroll-pl-0 md:px-0 scrollbar-touch-hidden"
+        className="-mx-3 flex snap-x scroll-pl-3 gap-3 overflow-x-auto px-3 pt-1.5 pb-1 md:mx-0 md:scroll-pl-0 md:px-0 2xl:gap-4 scrollbar-touch-hidden"
       >
         {albums.map((album) => (
           <AlbumCard

@@ -1,6 +1,6 @@
 import { AUDIO_CACHE } from "./audio-cache-name"
 import { sniffAudioMimeType } from "./audio-format"
-import { streamUrl } from "./audio-url"
+import { instrumentalUrl, streamUrl } from "./audio-url"
 
 const EXTENSIONS: Record<string, string> = {
   "audio/mpeg": "mp3",
@@ -32,8 +32,7 @@ export function songFileBasename(title: string): string {
  * bytes give its type, because the declared Content-Type can be wrong (see
  * audio-format); that only decides the extension of the saved file.
  */
-async function fetchSong(songId: string): Promise<{ blob: Blob; extension: string }> {
-  const url = streamUrl(songId)
+async function fetchSong(url: string): Promise<{ blob: Blob; extension: string }> {
   let response: Response | undefined
   if (typeof caches !== "undefined") {
     try {
@@ -56,16 +55,25 @@ async function fetchSong(songId: string): Promise<{ blob: Blob; extension: strin
 /**
  * Saves the song's original file to the user's device through the
  * browser's own download — unlike `downloadSong`, which only stores it in
- * the app's offline cache. The `download` attribute is
+ * the app's offline cache. With `instrumental`, the song's version without
+ * voices instead (only for songs that have one), named "<title>
+ * (Instrumental)". The `download` attribute is
  * only honoured for same-origin URLs, and audio is cross-origin, so the
  * bytes are fetched first and saved from a blob URL.
  */
-export async function saveSongToDevice(songId: string, title: string): Promise<void> {
-  const { blob, extension } = await fetchSong(songId)
+export async function saveSongToDevice(
+  songId: string,
+  title: string,
+  { instrumental = false }: { instrumental?: boolean } = {}
+): Promise<void> {
+  const { blob, extension } = await fetchSong(
+    instrumental ? instrumentalUrl(songId) : streamUrl(songId)
+  )
   const href = URL.createObjectURL(blob)
   const link = document.createElement("a")
   link.href = href
-  link.download = `${songFileBasename(title)}.${extension}`
+  const name = instrumental ? `${title} (Instrumental)` : title
+  link.download = `${songFileBasename(name)}.${extension}`
   link.rel = "noopener"
   document.body.appendChild(link)
   link.click()

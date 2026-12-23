@@ -1,7 +1,12 @@
 import * as React from "react"
 import { BookmarkCheck } from "lucide-react"
 
-import { PlaylistRow } from "@/components/playlists/playlist-row"
+import {
+  PLAYLIST_GRID,
+  PlaylistRow,
+  PlaylistTile,
+} from "@/components/playlists/playlist-row"
+import { useWideLayout } from "@/hooks/useWideLayout"
 import {
   listSavedPlaylists,
   savedPlaylistsCacheKey,
@@ -42,17 +47,19 @@ export function SavedPlaylistsSection({ userId }: SavedPlaylistsSectionProps) {
     }
   }, [userId])
 
+  const wide = useWideLayout()
   if (!items || items.length === 0) return null
+  const Item = wide ? PlaylistTile : PlaylistRow
 
   return (
-    <section className="mt-6 flex flex-col gap-2">
-      <h3 className="text-muted-foreground text-xs font-medium">
+    <section className="mt-6 flex flex-col gap-2 2xl:mt-4 2xl:gap-4">
+      <h3 className="text-muted-foreground text-xs font-medium 2xl:font-heading 2xl:text-foreground 2xl:text-xl 2xl:font-bold">
         Guardadas
       </h3>
-      <ul role="list" className="flex flex-col gap-1">
+      <ul role="list" className={wide ? PLAYLIST_GRID : "flex flex-col gap-1"}>
         {items.map((playlist) => (
           <li key={playlist.id}>
-            <PlaylistRow
+            <Item
               id={playlist.id}
               name={playlist.name}
               ownerName={playlist.ownerDisplayName}

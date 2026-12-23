@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Clock, Heart, Info, Loader2, Medal, Settings, Trophy } from "lucide-react"
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
 
@@ -15,9 +15,11 @@ import { ProfileEditSection } from "@/components/profile/profile-edit-section"
 import { ProfileHeader } from "@/components/profile/profile-header"
 import { AppPreferences } from "@/components/profile/app-preferences"
 import { SettingsSheet } from "@/components/profile/settings-sheet"
+import { DOWNLOADS_SECTION_ID } from "@/components/profile/storage-section"
 import { StorageSection } from "@/components/profile/storage-section"
 import { WrappedBanner } from "@/components/wrapped/wrapped-banner"
 import { useAuth } from "@/hooks/useAuth"
+import { useWideLayout } from "@/hooks/useWideLayout"
 import { useTopStats, useUserListeningStats } from "@/hooks/useTopStats"
 import { useUserBadges } from "@/hooks/useUserBadges"
 import {
@@ -42,7 +44,38 @@ export function ProfilePage() {
   })
   const badgeCounts = useUserBadges(user?.id ?? null)
   const [signInOpen, setSignInOpen] = React.useState(false)
+  const wide = useWideLayout()
   const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  // `?abrir=transferencias` (the new-songs banner): show the downloads
+  // section. Signed in, it lives in the Settings sheet, which the link
+  // keeps open until it's closed; as a guest it's on this page. Either
+  // way, scroll it into view once it's there (the sheet slides in first).
+  const showDownloads = searchParams.get("abrir") === DOWNLOADS_SECTION_ID
+  React.useEffect(() => {
+    if (authLoading || !showDownloads) return
+    const timer = window.setTimeout(
+      () => {
+        document
+          .getElementById(DOWNLOADS_SECTION_ID)
+          ?.scrollIntoView({ behavior: "smooth", block: "start" })
+      },
+      user ? 350 : 0
+    )
+    return () => window.clearTimeout(timer)
+  }, [authLoading, showDownloads, user])
+  const closeSettings = () => {
+    setSettingsOpen(false)
+    if (!showDownloads) return
+    setSearchParams(
+      (params) => {
+        params.delete("abrir")
+        return params
+      },
+      { replace: true }
+    )
+  }
   const [uploadingAvatar, setUploadingAvatar] = React.useState(false)
   const [uploadingBanner, setUploadingBanner] = React.useState(false)
   const [imageError, setImageError] = React.useState<string | null>(null)
@@ -182,7 +215,11 @@ export function ProfilePage() {
   const joined = formatJoinDate(user.created_at)
 
   return (
-    <div className="mx-auto w-full max-w-3xl pb-4">
+    // Wide screens: who you are on the left, what you listened to beside it.
+    <div className="mx-auto w-full max-w-3xl pb-4 2xl:grid 2xl:max-w-[96rem] 2xl:grid-cols-[26rem_minmax(0,1fr)] 2xl:items-start 2xl:gap-10 2xl:px-10 2xl:pt-6">
+      <div className="2xl:sticky 2xl:top-[calc(var(--header-height,3.5rem)+1.5rem)] 2xl:flex 2xl:flex-col 2xl:gap-6">
+      {/* Wide: one card for who this is — banner, name and distinctions. */}
+      <div className="2xl:border-border 2xl:overflow-hidden 2xl:rounded-2xl 2xl:border 2xl:pb-5">
       <ProfileHeader
         displayName={displayName}
         avatarUrl={avatarUrl}
@@ -192,6 +229,7 @@ export function ProfilePage() {
         agrupamentoNumero={profile?.agrupamento_numero ?? null}
         agrupamentoNome={profile?.agrupamento_nome ?? null}
         subtitle={`Inscreveu-se a ${joined}`}
+        column
         editable={{
           onAvatarPick: handleAvatarPick,
           onBannerPick: handleBannerPick,
@@ -225,6 +263,15 @@ export function ProfilePage() {
         className="hidden"
         onChange={handleBannerChange}
       />
+      {wide ? (
+        <div className="border-border mx-5 mt-5 border-t pt-5 empty:hidden">
+          <ListenerBadges userId={user.id} counts={badgeCounts} />
+        </div>
+      ) : null}
+      </div>
+      {/* Wide: what others can see of you sits with who you are. */}
+      {wide ? <PrivacySection /> : null}
+      </div>
 
       {pendingCrop ? (
         <ImageCropper
@@ -250,7 +297,7 @@ export function ProfilePage() {
         />
       ) : null}
 
-      <div className="flex flex-col gap-6 px-3 pt-6 md:px-6">
+      <div className="flex min-w-0 flex-col gap-6 px-3 pt-6 md:px-6 2xl:px-0 2xl:pt-0">
         {imageError ? (
           <p className="text-destructive text-center text-xs" role="alert">
             {imageError}
@@ -262,24 +309,26 @@ export function ProfilePage() {
         <ProfileEditSection />
 
 
-      <ListenerBadges userId={user.id} counts={badgeCounts} />
+      {wide ? null : <ListenerBadges userId={user.id} counts={badgeCounts} />}
 
       <ListeningStats stats={listeningStats} />
 
+      <div className="flex flex-col gap-6 2xl:grid 2xl:grid-cols-2 2xl:items-start 2xl:gap-8 2xl:*:min-w-0">
       <ProfileTops
         topSongs={topSongs}
         topArtists={topArtists}
         emptySongsMessage="Ainda nada — ouve umas músicas para veres o teu top."
         emptyArtistsMessage="Ainda não há reproduções de artistas registadas."
       />
+      </div>
 
-      <PrivacySection />
+      {wide ? null : <PrivacySection />}
 
       </div>
 
       <SettingsSheet
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        open={settingsOpen || (Boolean(user) && showDownloads)}
+        onClose={closeSettings}
       />
     </div>
   )

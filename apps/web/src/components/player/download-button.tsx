@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Check, CircleAlert, CloudDownload, Download, FileDown, Loader2 } from "lucide-react"
+import { Check, CircleAlert, CloudDownload, Download, FileDown, Loader2, MicOff } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
@@ -25,7 +25,7 @@ const OPTION_CLASS =
  * One button, two different things: keep the song inside the app to play
  * without internet ("offline", the same cache the Profile's Transferências
  * and the playlist downloads use), or save the song's original file to the
- * device. Render it with `key={song.id}` so a busy or failed state never
+ * device, or, for a song that has one, its instrumental. Render it with `key={song.id}` so a busy or failed state never
  * carries over to another song.
  */
 export function DownloadButton({
@@ -51,11 +51,11 @@ export function DownloadButton({
     offline.requestStart()
   }
 
-  const saveFile = async () => {
+  const saveFile = async (instrumental = false) => {
     setOpen(false)
     setSaving("busy")
     try {
-      await saveSongToDevice(song.id, displayTitle(song))
+      await saveSongToDevice(song.id, displayTitle(song), { instrumental })
       setSaving("idle")
     } catch {
       setSaving("error")
@@ -123,6 +123,23 @@ export function DownloadButton({
               </span>
             </button>
           </li>
+          {song.instrumental ? (
+            <li>
+              <button
+                type="button"
+                onClick={() => void saveFile(true)}
+                className={OPTION_CLASS}
+              >
+                <MicOff className="size-5 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block">Transferir o instrumental</span>
+                  <span className="text-muted-foreground block text-xs">
+                    A versão sem voz, para cantares por cima
+                  </span>
+                </span>
+              </button>
+            </li>
+          ) : null}
         </ul>
       </BottomSheet>
       <CellularDownloadDialog

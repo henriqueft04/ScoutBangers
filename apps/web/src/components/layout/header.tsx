@@ -53,8 +53,27 @@ export function Header({ className }: HeaderProps) {
     }
   }
 
+  // Its height (it grows with the phone's notch) for whatever sticks right
+  // under it, such as the library's search bar.
+  const headerRef = React.useRef<HTMLElement | null>(null)
+  React.useLayoutEffect(() => {
+    const header = headerRef.current
+    if (!header) return
+    const root = document.documentElement
+    const publish = () =>
+      root.style.setProperty("--header-height", `${header.offsetHeight}px`)
+    publish()
+    const observer = new ResizeObserver(publish)
+    observer.observe(header)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty("--header-height")
+    }
+  }, [])
+
   return (
     <header
+      ref={headerRef}
       className={cn(
         "border-border bg-background sticky top-0 z-20 border-b",
         "pt-[env(safe-area-inset-top)]",

@@ -1,6 +1,11 @@
 import { AUDIO_BASE_URL } from "../_lib/cover"
 import { getDriveAccessToken } from "./_lib/drive-auth"
-import { CATALOG_KEY, type Catalog } from "../../src/lib/song-catalog"
+import {
+  CATALOG_KEY,
+  INSTRUMENTALS_KEY,
+  type Catalog,
+  type Instrumentals,
+} from "../../src/lib/song-catalog"
 
 interface Env {
   DRIVE_FOLDER_ID: string
@@ -34,6 +39,8 @@ interface Song {
   title: string
   artist?: string
   album?: string
+  /** There is a version without the voices (see song-catalog.ts). */
+  instrumental?: boolean
   mimeType: string
   size: number
   modifiedTime: string
@@ -53,17 +60,18 @@ function json(body: unknown, status = 200, extra?: HeadersInit): Response {
 }
 
 /**
- * The published tag catalog (see song-catalog.ts), or nothing if it can't be
- * had: the song list still works without it, just with no artists or albums.
+ * A JSON object published next to the audio (see song-catalog.ts), or an
+ * empty one if it can't be had: the song list still works without it, just
+ * with no artists or albums, or no instrumentals.
  */
-async function fetchCatalog(fresh: boolean): Promise<Catalog> {
+async function fetchPublished<T extends object>(key: string, fresh: boolean): Promise<Partial<T>> {
   try {
     // A fresh copy (after an edit) skips the CDN's by giving it another URL.
     const query = fresh ? `?v=${Date.now()}` : ""
-    const response = await fetch(`${AUDIO_BASE_URL}/${CATALOG_KEY}${query}`, {
+    const response = await fetch(`${AUDIO_BASE_URL}/${key}${query}`, {
       cf: { cacheTtl: CACHE_SECONDS, cacheEverything: true },
     })
-    return response.ok ? ((await response.json()) as Catalog) : {}
+    return response.ok ? ((await response.json()) as T) : {}
   } catch {
     return {}
   }
@@ -144,8 +152,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     })
 
   // Merged after sorting: the list's order is by title, and must stay so.
-  const catalog = await fetchCatalog(bust)
+  const [catalog, instrumentals] = await Promise.all([
+    fetchPublished<Catalog>(CATALOG_KEY, bust),
+    fetchPublished<Instrumentals>(INSTRUMENTALS_KEY, bust),
+  ])
   for (const song of songs) {
+    if (song.id in instrumentals) song.instrumental = true
     const tags = catalog[song.id]
     if (!tags) continue
     song.artist = tags.artist ?? ""

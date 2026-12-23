@@ -1,7 +1,6 @@
 import { requireAdmin, type AdminEnv } from "../../_lib/admin"
 import {
   checkBannerConfig,
-  pendingKey,
   restHeaders,
   UUID_RE,
   type BannerEnv,
@@ -9,7 +8,7 @@ import {
 import { json } from "../../_lib/http"
 import { bearerToken } from "../../_lib/jwt"
 
-/** `POST /api/artist-banners/<id>/reject` (admins): declines a suggestion. */
+/** `POST /api/artist-banners/<id>/reject` (admins): declines a suggestion, keeping its image so it can be restored. */
 export const onRequestPost: PagesFunction<BannerEnv & AdminEnv> = async ({
   request,
   env,
@@ -37,6 +36,7 @@ export const onRequestPost: PagesFunction<BannerEnv & AdminEnv> = async ({
   if (updated.length === 0) {
     return json({ error: "Sugestão não encontrada ou já decidida." }, 404)
   }
-  await env.AVATAR_BUCKET!.delete(pendingKey(id)).catch(() => undefined)
+  // The image stays so the admin can still see and restore it from
+  // "Rejeitados" for a week (listed by /api/artist-banners/rejected).
   return json({ ok: true })
 }

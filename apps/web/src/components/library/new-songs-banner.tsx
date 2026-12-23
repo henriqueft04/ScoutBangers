@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
 
+import { DOWNLOADS_SECTION_ID } from "@/components/profile/storage-section"
 import { usePlayer } from "@/hooks/usePlayer"
 import {
   hasOptedIntoOffline,
@@ -17,7 +18,8 @@ const DISMISSED_KEY = "scoutbangers:offline:new-songs-dismissed-mtime"
 /**
  * Shown once a user has opted into offline downloads (i.e. has any
  * cached song) AND new uncached songs are now available on Drive.
- * One-tap link to the Profile page where they can hit Download.
+ * One tap opens the downloads section (in Settings once signed in), with
+ * the button that downloads them.
  *
  * Dismiss persists per the latest manifest hash so the banner
  * doesn't keep coming back for the same set of songs the user
@@ -108,7 +110,7 @@ export function NewSongsBanner() {
         className="shrink-0"
         onClick={() => {
           dismiss()
-          navigate("/profile")
+          navigate(`/profile?abrir=${DOWNLOADS_SECTION_ID}`)
         }}
       >
         Transferir

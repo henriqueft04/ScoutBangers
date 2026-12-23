@@ -1613,3 +1613,746 @@ $$;
 
 revoke execute on function public.wrapped_for_user(uuid, int) from public, anon;
 grant execute on function public.wrapped_for_user(uuid, int) to authenticated;
+
+
+-- ===== 0043_privacy_choice.sql =====
+-- Ask new users whether to share their activity instead of sharing it
+-- by default. Many listeners are minors; their name, photo, live
+-- listening and agrupamento shouldn't be public until they say so.
+--
+-- privacy_chosen: false until the user answers the first-sign-in
+-- question. Existing users count as having chosen (they keep whatever
+-- share_activity they have now), so the column is added as true and
+-- only then defaulted to false for new rows.
+alter table public.profiles
+  add column if not exists privacy_chosen boolean not null default true;
+alter table public.profiles
+  alter column privacy_chosen set default false;
+
+-- New profiles stay hidden until they answer.
+alter table public.profiles
+  alter column share_activity set default false;
+
+-- ===== 0044_submission_reject_reason.sql =====
+-- An optional reason when an admin rejects a submission, shown to the
+-- person who sent it on their submit page ("Falta a capa", "Já existe").
+alter table public.song_submissions
+  add column if not exists reject_reason text;
+
+-- ===== 0045_chords_tour_seen.sql =====
+-- Whether the user has seen the "Acordes" update tour (chords in the
+-- lyrics, heart saves to Favoritos, queue undo). Same shape as
+-- connect_tour_seen (0041): one boolean per update tour.
+alter table public.profiles
+  add column if not exists chords_tour_seen boolean default false;
+
+-- ===== 0046_song_lyrics.sql =====
+-- Song lyrics. Anyone signed in can send the words of a song, or time them to
+-- the music (karaoke); an admin approves. Once a song has a synced version no
+-- more suggestions are taken and only admins change it. Songs live in Google
+-- Drive, not in a table, so lyrics are attached to the Drive file id.
+--
+-- A lyric is a JSON array of {"t": seconds | null, "text": string}. A blank
+-- text separates stanzas; in a synced lyric it may have a time too: an
+-- instrumental, from there until the next line.
+
+-- 'synced' (every sung line timed), 'text' (none timed) or null (not a lyric).
+-- Never raises, so it can guard both tables. apps/web/src/lib/synced-lyrics.ts
+-- has the same rules.
+create or replace function public.lyrics_lines_kind(lines jsonb)
+returns text
+language plpgsql
+immutable
+set search_path = public
+as $$
+declare
+  line jsonb;
+  t numeric;
+  last_t numeric := 0;
+  sung int := 0;
+  timed int := 0;
+  pauses int := 0;
+begin
+  if lines is null or jsonb_typeof(lines) <> 'array' or octet_length(lines::text) > 200000 then
+    return null;
+  end if;
+  if jsonb_array_length(lines) not between 1 and 300 then
+    return null;
+  end if;
+  for line in select * from jsonb_array_elements(lines) loop
+    if jsonb_typeof(line) <> 'object'
+      or coalesce(jsonb_typeof(line -> 'text'), '') <> 'string'
+      or coalesce(jsonb_typeof(line -> 't'), '') not in ('number', 'null')
+      or length(line ->> 'text') > 200 then
+      return null;
+    end if;
+    t := (line ->> 't')::numeric;
+    -- Blank the way the app sees it (any whitespace, not only spaces). A blank
+    -- line with a time is an instrumental: allowed in synced lyrics only.
+    if line ->> 'text' ~ '^\s*$' then
+      if t is not null then
+        if t < last_t or t > 3600 then return null; end if;
+        last_t := t;
+        pauses := pauses + 1;
+      end if;
+      continue;
+    end if;
+    sung := sung + 1;
+    if t is not null then
+      if t < last_t or t > 3600 then return null; end if;
+      last_t := t;
+      timed := timed + 1;
+    end if;
+  end loop;
+  if sung = 0 then return null; end if;
+  if timed = 0 then return case when pauses = 0 then 'text' end; end if;
+  if timed = sung then return 'synced'; end if;
+  return null;
+end;
+$$;
+
+-- The lyrics shown for a song. Public to read; only admins write.
+create table if not exists public.song_lyrics (
+  song_id text primary key check (song_id ~ '^[A-Za-z0-9_-]{1,128}$'),
+  lines jsonb not null check (public.lyrics_lines_kind(lines) is not null),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.song_lyrics enable row level security;
+
+drop policy if exists "song_lyrics_read" on public.song_lyrics;
+create policy "song_lyrics_read" on public.song_lyrics
+  for select using (true);
+
+drop policy if exists "song_lyrics_admin_write" on public.song_lyrics;
+create policy "song_lyrics_admin_write" on public.song_lyrics
+  for all
+  using (exists (select 1 from public.profiles where id = auth.uid() and is_admin = true))
+  with check (exists (select 1 from public.profiles where id = auth.uid() and is_admin = true));
+
+revoke all on public.song_lyrics from anon, authenticated;
+grant select on public.song_lyrics to anon, authenticated;
+grant insert, update, delete on public.song_lyrics to authenticated;
+
+-- The approved lines of one song, or null. The app reads them through
+-- /api/song-lyrics, whose edge cache calls this: the database is asked about
+-- a song once per data center every few minutes, not once per listener.
+create or replace function public.get_song_lyrics(p_song_id text)
+returns jsonb
+language sql
+stable
+set search_path = public
+as $$
+  select lines from public.song_lyrics where song_id = p_song_id
+$$;
+
+grant execute on function public.get_song_lyrics(text) to anon, authenticated;
+
+-- Suggestions waiting for (or already given) a decision.
+create table if not exists public.song_lyrics_submissions (
+  id uuid primary key default gen_random_uuid(),
+  song_id text not null check (song_id ~ '^[A-Za-z0-9_-]{1,128}$'),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  lines jsonb not null check (public.lyrics_lines_kind(lines) is not null),
+  status text not null default 'pending'
+    check (status in ('pending', 'approved', 'rejected')),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists song_lyrics_submissions_status_idx
+  on public.song_lyrics_submissions (status, created_at);
+create index if not exists song_lyrics_submissions_user_idx
+  on public.song_lyrics_submissions (user_id, created_at);
+
+alter table public.song_lyrics_submissions enable row level security;
+
+-- No insert policy: suggestions are created by submit_song_lyrics() below,
+-- which enforces the limits.
+drop policy if exists "song_lyrics_submissions_read_own" on public.song_lyrics_submissions;
+create policy "song_lyrics_submissions_read_own" on public.song_lyrics_submissions
+  for select using (user_id = auth.uid());
+
+drop policy if exists "song_lyrics_submissions_admin_read" on public.song_lyrics_submissions;
+create policy "song_lyrics_submissions_admin_read" on public.song_lyrics_submissions
+  for select using (exists (select 1 from public.profiles where id = auth.uid() and is_admin = true));
+
+drop policy if exists "song_lyrics_submissions_admin_update" on public.song_lyrics_submissions;
+create policy "song_lyrics_submissions_admin_update" on public.song_lyrics_submissions
+  for update using (exists (select 1 from public.profiles where id = auth.uid() and is_admin = true));
+
+revoke all on public.song_lyrics_submissions from anon, authenticated;
+grant select, update on public.song_lyrics_submissions to authenticated;
+
+-- Sends a suggestion and returns its id. A person has one waiting per song
+-- (sending again replaces it), 10 waiting in all, and may send 30 a day.
+create or replace function public.submit_song_lyrics(p_song_id text, p_lines jsonb)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  kind text := public.lyrics_lines_kind(p_lines);
+  current_kind text;
+  new_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in to send lyrics';
+  end if;
+  if p_song_id is null or p_song_id !~ '^[A-Za-z0-9_-]{1,128}$' then
+    raise exception 'Invalid song';
+  end if;
+  if kind is null then
+    raise exception 'Invalid lyrics';
+  end if;
+
+  select public.lyrics_lines_kind(l.lines) into current_kind
+  from public.song_lyrics as l where l.song_id = p_song_id;
+  if current_kind = 'synced' then
+    raise exception 'Lyrics already synced';
+  end if;
+  if current_kind = 'text' and kind <> 'synced' then
+    raise exception 'Only a synchronisation can be suggested';
+  end if;
+
+  -- One at a time per person, so parallel requests can't slip past the limits.
+  perform pg_advisory_xact_lock(hashtext(auth.uid()::text));
+
+  update public.song_lyrics_submissions as s
+  set status = 'rejected'
+  where s.user_id = auth.uid() and s.song_id = p_song_id and s.status = 'pending';
+
+  if (
+    select count(*) from public.song_lyrics_submissions as s
+    where s.user_id = auth.uid() and s.created_at > now() - interval '1 day'
+  ) >= 30 then
+    raise exception 'Too many suggestions today';
+  end if;
+  if (
+    select count(*) from public.song_lyrics_submissions as s
+    where s.user_id = auth.uid() and s.status = 'pending'
+  ) >= 10 then
+    raise exception 'Too many suggestions waiting for approval';
+  end if;
+
+  insert into public.song_lyrics_submissions (song_id, user_id, lines)
+  values (p_song_id, auth.uid(), p_lines)
+  returning id into new_id;
+  return new_id;
+end;
+$$;
+
+revoke all on function public.submit_song_lyrics(text, jsonb) from public, anon;
+grant execute on function public.submit_song_lyrics(text, jsonb) to authenticated;
+
+-- Publishes a suggestion and settles the others for the same song: a synced
+-- version rejects them all, a text rejects only the other texts. It refuses to
+-- replace a version that is newer than the suggestion.
+create or replace function public.approve_song_lyrics(p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  song text;
+  suggestion public.song_lyrics_submissions;
+  kind text;
+  current_kind text;
+begin
+  if not exists (select 1 from public.profiles where id = auth.uid() and is_admin = true) then
+    raise exception 'Admins only';
+  end if;
+
+  -- One approval at a time per song, then read the suggestion again.
+  select s.song_id into song from public.song_lyrics_submissions as s where s.id = p_id;
+  perform pg_advisory_xact_lock(hashtext(song));
+  select * into suggestion from public.song_lyrics_submissions as s
+  where s.id = p_id and s.status = 'pending'
+  for update;
+  if not found then
+    raise exception 'Suggestion not found';
+  end if;
+
+  -- The same rules as submit_song_lyrics, now that the song is locked: an
+  -- admin may have saved a version since this one was sent.
+  kind := public.lyrics_lines_kind(suggestion.lines);
+  select public.lyrics_lines_kind(l.lines) into current_kind
+  from public.song_lyrics as l where l.song_id = suggestion.song_id;
+  if current_kind = 'synced' or (current_kind = 'text' and kind <> 'synced') then
+    raise exception 'Would replace newer lyrics';
+  end if;
+
+  insert into public.song_lyrics (song_id, lines)
+  values (suggestion.song_id, suggestion.lines)
+  on conflict (song_id) do update set lines = excluded.lines, updated_at = now();
+
+  update public.song_lyrics_submissions set status = 'approved' where id = p_id;
+  update public.song_lyrics_submissions as s
+  set status = 'rejected'
+  where s.song_id = suggestion.song_id and s.status = 'pending'
+    and (kind = 'synced' or public.lyrics_lines_kind(s.lines) = 'text');
+end;
+$$;
+
+revoke all on function public.approve_song_lyrics(uuid) from public, anon;
+grant execute on function public.approve_song_lyrics(uuid) to authenticated;
+
+
+-- ===== 0047_song_chords.sql =====
+-- Song chords. Anyone signed in can send the chords of a song that has an
+-- approved lyric (0046), synced or not; an admin approves.
+--
+-- Chords are a layer of their own, not part of the lyric: a suggestion never
+-- moves or breaks the words, and the lyric rule that only admins change a
+-- synced version does not reach the chords. Each entry keeps a copy of the
+-- text of the line it was written for, and the app shows a line's chords only
+-- while the approved lyric still has that text there.
+--
+-- A layer is a JSON array, one entry per lyric line with chords:
+--   {"line": index in the lyric's lines, "text": that line's text,
+--    "marks": [{"at": position in code points, "name": "Am"}]}
+
+-- True when the layer is one the app can show. Never raises, so it can guard
+-- both tables. apps/web/src/lib/chord-sheet.ts (chordsValid) has the same rules.
+create or replace function public.song_chords_valid(chords jsonb)
+returns boolean
+language plpgsql
+immutable
+set search_path = public
+as $$
+declare
+  -- Whitespace the way JavaScript sees it (its \s and trim() set), spelled
+  -- out so the database's locale does not change it.
+  space constant text := '[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]';
+  entry jsonb;
+  mark jsonb;
+  line numeric;
+  last_line numeric := -1;
+  pos numeric;
+  last_pos numeric;
+  chord text;
+begin
+  if chords is null or jsonb_typeof(chords) <> 'array' or octet_length(chords::text) >= 200000 then
+    return false;
+  end if;
+  if jsonb_array_length(chords) not between 1 and 300 then
+    return false;
+  end if;
+  for entry in select * from jsonb_array_elements(chords) loop
+    if jsonb_typeof(entry) <> 'object'
+      or coalesce(jsonb_typeof(entry -> 'line'), '') <> 'number'
+      or coalesce(jsonb_typeof(entry -> 'text'), '') <> 'string'
+      or coalesce(jsonb_typeof(entry -> 'marks'), '') <> 'array' then
+      return false;
+    end if;
+    -- Whole numbers only, compared as numeric so a huge one cannot overflow.
+    -- jsonb keeps 1.0 as written (scale 1): refused, the app never sends it.
+    line := (entry -> 'line')::numeric;
+    if scale(line) <> 0 or line <= last_line then
+      return false;
+    end if;
+    last_line := line;
+    if entry ->> 'text' ~ ('^' || space || '*$') then
+      return false;
+    end if;
+    if jsonb_array_length(entry -> 'marks') not between 1 and 24 then
+      return false;
+    end if;
+    last_pos := -1;
+    for mark in select * from jsonb_array_elements(entry -> 'marks') loop
+      if jsonb_typeof(mark) <> 'object'
+        or coalesce(jsonb_typeof(mark -> 'at'), '') <> 'number'
+        or coalesce(jsonb_typeof(mark -> 'name'), '') <> 'string' then
+        return false;
+      end if;
+      pos := (mark -> 'at')::numeric;
+      if scale(pos) <> 0 or pos <= last_pos or pos > length(entry ->> 'text') then
+        return false;
+      end if;
+      last_pos := pos;
+      chord := mark ->> 'name';
+      if length(chord) not between 1 and 20 or chord ~ space then
+        return false;
+      end if;
+    end loop;
+  end loop;
+  return true;
+end;
+$$;
+
+-- The chords shown for a song. Public to read; only admins write.
+create table if not exists public.song_chords (
+  song_id text primary key check (song_id ~ '^[A-Za-z0-9_-]{1,128}$'),
+  chords jsonb not null check (public.song_chords_valid(chords)),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.song_chords enable row level security;
+
+drop policy if exists "song_chords_read" on public.song_chords;
+create policy "song_chords_read" on public.song_chords
+  for select using (true);
+
+drop policy if exists "song_chords_admin_write" on public.song_chords;
+create policy "song_chords_admin_write" on public.song_chords
+  for all
+  using (exists (select 1 from public.profiles where id = auth.uid() and is_admin = true))
+  with check (exists (select 1 from public.profiles where id = auth.uid() and is_admin = true));
+
+revoke all on public.song_chords from anon, authenticated;
+grant select on public.song_chords to anon, authenticated;
+grant insert, update, delete on public.song_chords to authenticated;
+
+-- The approved chords of one song, or null. Read through the edge cache, as
+-- get_song_lyrics is.
+create or replace function public.get_song_chords(p_song_id text)
+returns jsonb
+language sql
+stable
+set search_path = public
+as $$
+  select chords from public.song_chords where song_id = p_song_id
+$$;
+
+grant execute on function public.get_song_chords(text) to anon, authenticated;
+
+-- Suggestions waiting for (or already given) a decision.
+create table if not exists public.song_chords_submissions (
+  id uuid primary key default gen_random_uuid(),
+  song_id text not null check (song_id ~ '^[A-Za-z0-9_-]{1,128}$'),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  chords jsonb not null check (public.song_chords_valid(chords)),
+  status text not null default 'pending'
+    check (status in ('pending', 'approved', 'rejected')),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists song_chords_submissions_status_idx
+  on public.song_chords_submissions (status, created_at);
+create index if not exists song_chords_submissions_user_idx
+  on public.song_chords_submissions (user_id, created_at);
+
+alter table public.song_chords_submissions enable row level security;
+
+-- No insert policy: suggestions are created by submit_song_chords() below,
+-- which enforces the limits.
+drop policy if exists "song_chords_submissions_read_own" on public.song_chords_submissions;
+create policy "song_chords_submissions_read_own" on public.song_chords_submissions
+  for select using (user_id = auth.uid());
+
+drop policy if exists "song_chords_submissions_admin_read" on public.song_chords_submissions;
+create policy "song_chords_submissions_admin_read" on public.song_chords_submissions
+  for select using (exists (select 1 from public.profiles where id = auth.uid() and is_admin = true));
+
+drop policy if exists "song_chords_submissions_admin_update" on public.song_chords_submissions;
+create policy "song_chords_submissions_admin_update" on public.song_chords_submissions
+  for update using (exists (select 1 from public.profiles where id = auth.uid() and is_admin = true));
+
+revoke all on public.song_chords_submissions from anon, authenticated;
+grant select, update on public.song_chords_submissions to authenticated;
+
+-- Sends a suggestion and returns its id. Every entry must be written for the
+-- lyric as it is now. A person has one waiting per song (sending again
+-- replaces it), 10 waiting in all, and may send 30 a day, as with lyrics.
+create or replace function public.submit_song_chords(p_song_id text, p_chords jsonb)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  lyric jsonb;
+  entry jsonb;
+  new_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in to send chords';
+  end if;
+  if p_song_id is null or p_song_id !~ '^[A-Za-z0-9_-]{1,128}$' then
+    raise exception 'Invalid song';
+  end if;
+  if not public.song_chords_valid(p_chords) then
+    raise exception 'Invalid chords';
+  end if;
+
+  select l.lines into lyric from public.song_lyrics as l where l.song_id = p_song_id;
+  if lyric is null then
+    raise exception 'No lyrics for this song';
+  end if;
+  for entry in select * from jsonb_array_elements(p_chords) loop
+    -- A valid line can be far past any int: compare as numeric before indexing.
+    if (case when (entry -> 'line')::numeric < jsonb_array_length(lyric)
+      then lyric -> ((entry -> 'line')::numeric::int) ->> 'text' end)
+      is distinct from entry ->> 'text' then
+      raise exception 'Lyrics changed';
+    end if;
+  end loop;
+
+  -- One at a time per person, so parallel requests can't slip past the limits.
+  -- The prefix keeps these keys apart from the lyrics locks.
+  perform pg_advisory_xact_lock(hashtext('chords:' || auth.uid()::text));
+
+  update public.song_chords_submissions as s
+  set status = 'rejected'
+  where s.user_id = auth.uid() and s.song_id = p_song_id and s.status = 'pending';
+
+  if (
+    select count(*) from public.song_chords_submissions as s
+    where s.user_id = auth.uid() and s.created_at > now() - interval '1 day'
+  ) >= 30 then
+    raise exception 'Too many suggestions today';
+  end if;
+  if (
+    select count(*) from public.song_chords_submissions as s
+    where s.user_id = auth.uid() and s.status = 'pending'
+  ) >= 10 then
+    raise exception 'Too many suggestions waiting for approval';
+  end if;
+
+  insert into public.song_chords_submissions (song_id, user_id, chords)
+  values (p_song_id, auth.uid(), p_chords)
+  returning id into new_id;
+  return new_id;
+end;
+$$;
+
+revoke all on function public.submit_song_chords(text, jsonb) from public, anon;
+grant execute on function public.submit_song_chords(text, jsonb) to authenticated;
+
+-- Publishes a suggestion: it replaces the song's whole layer. Other waiting
+-- suggestions stay for the admin to decide. The text is not checked again:
+-- the app hides any line whose text changed since.
+create or replace function public.approve_song_chords(p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  song text;
+  suggestion public.song_chords_submissions;
+begin
+  if not exists (select 1 from public.profiles where id = auth.uid() and is_admin = true) then
+    raise exception 'Admins only';
+  end if;
+
+  -- One approval at a time per song, then read the suggestion again.
+  select s.song_id into song from public.song_chords_submissions as s where s.id = p_id;
+  perform pg_advisory_xact_lock(hashtext('chords:' || song));
+  select * into suggestion from public.song_chords_submissions as s
+  where s.id = p_id and s.status = 'pending'
+  for update;
+  if not found then
+    raise exception 'Suggestion not found';
+  end if;
+
+  insert into public.song_chords (song_id, chords)
+  values (suggestion.song_id, suggestion.chords)
+  on conflict (song_id) do update set chords = excluded.chords, updated_at = now();
+
+  update public.song_chords_submissions set status = 'approved' where id = p_id;
+end;
+$$;
+
+revoke all on function public.approve_song_chords(uuid) from public, anon;
+grant execute on function public.approve_song_chords(uuid) to authenticated;
+
+-- ===== 0048_lyrics_resync.sql =====
+-- Synced songs take new synchronisations.
+--
+-- 0046 closed a song to suggestions once it was synced: only an admin could
+-- change it. Now anyone signed in can suggest a better synchronisation for it
+-- (never a plain text), and approving it replaces the one that is up, unless
+-- that one was published after the suggestion was sent.
+--
+-- Needs 0046. Only replaces the two functions, so it can be run more than once.
+
+-- Sends a suggestion and returns its id. A person has one waiting per song
+-- (sending again replaces it), 10 waiting in all, and may send 30 a day.
+create or replace function public.submit_song_lyrics(p_song_id text, p_lines jsonb)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  kind text := public.lyrics_lines_kind(p_lines);
+  current_kind text;
+  new_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in to send lyrics';
+  end if;
+  if p_song_id is null or p_song_id !~ '^[A-Za-z0-9_-]{1,128}$' then
+    raise exception 'Invalid song';
+  end if;
+  if kind is null then
+    raise exception 'Invalid lyrics';
+  end if;
+
+  select public.lyrics_lines_kind(l.lines) into current_kind
+  from public.song_lyrics as l where l.song_id = p_song_id;
+  -- Once a song has lyrics, only a (new) synchronisation can be suggested:
+  -- someone may time it better than the version that is up.
+  if current_kind is not null and kind <> 'synced' then
+    raise exception 'Only a synchronisation can be suggested';
+  end if;
+
+  -- One at a time per person, so parallel requests can't slip past the limits.
+  perform pg_advisory_xact_lock(hashtext(auth.uid()::text));
+
+  update public.song_lyrics_submissions as s
+  set status = 'rejected'
+  where s.user_id = auth.uid() and s.song_id = p_song_id and s.status = 'pending';
+
+  if (
+    select count(*) from public.song_lyrics_submissions as s
+    where s.user_id = auth.uid() and s.created_at > now() - interval '1 day'
+  ) >= 30 then
+    raise exception 'Too many suggestions today';
+  end if;
+  if (
+    select count(*) from public.song_lyrics_submissions as s
+    where s.user_id = auth.uid() and s.status = 'pending'
+  ) >= 10 then
+    raise exception 'Too many suggestions waiting for approval';
+  end if;
+
+  insert into public.song_lyrics_submissions (song_id, user_id, lines)
+  values (p_song_id, auth.uid(), p_lines)
+  returning id into new_id;
+  return new_id;
+end;
+$$;
+
+revoke all on function public.submit_song_lyrics(text, jsonb) from public, anon;
+grant execute on function public.submit_song_lyrics(text, jsonb) to authenticated;
+
+-- Publishes a suggestion and settles the others for the same song: a synced
+-- version rejects them all, a text rejects only the other texts. It refuses to
+-- replace a version that is newer than the suggestion: a text only goes where
+-- there is nothing, and a synchronisation replaces another only if that one
+-- was published before the suggestion was sent.
+create or replace function public.approve_song_lyrics(p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  song text;
+  suggestion public.song_lyrics_submissions;
+  kind text;
+  current_kind text;
+  current_at timestamptz;
+begin
+  if not exists (select 1 from public.profiles where id = auth.uid() and is_admin = true) then
+    raise exception 'Admins only';
+  end if;
+
+  -- One approval at a time per song, then read the suggestion again.
+  select s.song_id into song from public.song_lyrics_submissions as s where s.id = p_id;
+  perform pg_advisory_xact_lock(hashtext(song));
+  select * into suggestion from public.song_lyrics_submissions as s
+  where s.id = p_id and s.status = 'pending'
+  for update;
+  if not found then
+    raise exception 'Suggestion not found';
+  end if;
+
+  -- The same rules as submit_song_lyrics, now that the song is locked: an
+  -- admin may have saved a version since this one was sent.
+  kind := public.lyrics_lines_kind(suggestion.lines);
+  select public.lyrics_lines_kind(l.lines), l.updated_at into current_kind, current_at
+  from public.song_lyrics as l where l.song_id = suggestion.song_id;
+  if (current_kind is not null and kind <> 'synced')
+    or (current_kind = 'synced' and current_at >= suggestion.created_at) then
+    raise exception 'Would replace newer lyrics';
+  end if;
+
+  insert into public.song_lyrics (song_id, lines)
+  values (suggestion.song_id, suggestion.lines)
+  on conflict (song_id) do update set lines = excluded.lines, updated_at = now();
+
+  update public.song_lyrics_submissions set status = 'approved' where id = p_id;
+  update public.song_lyrics_submissions as s
+  set status = 'rejected'
+  where s.song_id = suggestion.song_id and s.status = 'pending'
+    and (kind = 'synced' or public.lyrics_lines_kind(s.lines) = 'text');
+end;
+$$;
+
+revoke all on function public.approve_song_lyrics(uuid) from public, anon;
+grant execute on function public.approve_song_lyrics(uuid) to authenticated;
+
+-- ===== 0049_stats_summary_speed.sql =====
+
+--
+-- 1. plays had no index on played_at, so even "Semana" read the whole table.
+-- 2. stats_summary kept every matching play in a CTE and read it six times;
+--    with every play ever (over 270 000) that list no longer fits in memory
+--    and goes to disk. Now it is two plain passes over plays: one for the
+--    totals, one for the busiest day. Same columns, same results.
+--
+-- Safe to run more than once.
+
+create index if not exists plays_played_at_idx on public.plays (played_at);
+
+create or replace function public.stats_summary(period text default 'week')
+returns table (
+  total_plays      bigint,
+  unique_songs     bigint,
+  unique_artists   bigint,
+  biggest_day      date,
+  biggest_day_count bigint,
+  total_seconds    bigint,
+  total_devices    bigint,
+  total_users      bigint
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with bounds as (
+    select public.stats_period_start(period) as start_ts
+  ),
+  totals as (
+    select
+      count(*)::bigint                                              as plays,
+      count(distinct p.song_id)::bigint                             as songs,
+      count(distinct p.artist) filter (where p.artist <> '')::bigint as artists,
+      coalesce(sum(p.duration_seconds), 0)::bigint                  as seconds
+    from public.plays p
+    where p.played_at >= (select start_ts from bounds)
+  ),
+  by_day as (
+    select date_trunc('day', p.played_at)::date as day, count(*)::bigint as c
+    from public.plays p
+    where p.played_at >= (select start_ts from bounds)
+    group by 1
+    order by c desc
+    limit 1
+  )
+  select
+    t.plays,
+    t.songs,
+    t.artists,
+    (select day from by_day),
+    (select c   from by_day),
+    t.seconds,
+    (select count(*)::bigint from public.active_devices
+       where is_playing = true
+         and last_seen_at >= now() - interval '30 seconds'),
+    (select count(*)::bigint from public.profiles)
+  from totals t;
+$$;
+grant execute on function public.stats_summary(text) to anon, authenticated;
+
+-- ===== 0050_karaoke_tour_seen.sql =====
+-- Whether the user has seen the "Karaoke" update tour (synced lyrics,
+-- the instrumental version, automatic lyrics). Same shape as
+-- chords_tour_seen (0045): one boolean per update tour.
+alter table public.profiles
+  add column if not exists karaoke_tour_seen boolean default false;

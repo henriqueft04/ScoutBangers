@@ -20,8 +20,9 @@ function VolumeIcon({ volume, muted }: { volume: number; muted: boolean }) {
 }
 
 /**
- * Volume slider + mute toggle. The player bar hides it on phones; the
- * fullscreen player shows it at every width.
+ * Volume slider + mute toggle. Not on phones, where the phone's own
+ * buttons set the volume, except in the full-screen player while the music
+ * plays on another device, whose level it then sets.
  */
 export function VolumeControl({ className, sliderClassName }: VolumeControlProps) {
   const { volume, muted, setVolume, toggleMute } = usePlayer()

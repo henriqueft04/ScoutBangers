@@ -46,6 +46,7 @@ export function SongList({
           // the lyrics step downstream depends on the playing song
           // having a lyrics payload to show.
           data-tour-id={index === 7 ? "song-list-demo" : undefined}
+          data-song-id={song.id}
         >
           <SongRow
             song={song}

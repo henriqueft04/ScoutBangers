@@ -25,6 +25,12 @@ import { DownloadedSongsModal } from "./downloaded-songs-modal"
  * (so the user can see what they actually have offline) and a
  * cellular warning before kicking off a multi-hundred-MB transfer.
  */
+/**
+ * Anchor of this section, and the value of `?abrir=` that opens it: the
+ * Profile page for a guest, its Settings sheet once signed in.
+ */
+export const DOWNLOADS_SECTION_ID = "transferencias"
+
 export function StorageSection() {
   const { songs } = usePlayer()
   const {
@@ -84,7 +90,10 @@ export function StorageSection() {
   const allCached = cachedCount === totalCount && staleIds.size === 0
 
   return (
-    <section className="border-border bg-card flex flex-col gap-3 rounded-md border p-4">
+    <section
+      id={DOWNLOADS_SECTION_ID}
+      className="border-border bg-card flex scroll-mt-4 flex-col gap-3 rounded-md border p-4"
+    >
       <header className="flex items-center gap-2">
         <HardDrive className="text-muted-foreground size-4" />
         <h3 className="text-foreground text-sm font-semibold tracking-tight">

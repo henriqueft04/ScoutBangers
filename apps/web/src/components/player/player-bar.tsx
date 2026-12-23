@@ -115,7 +115,12 @@ export function PlayerBar({
               />
             </>
           ) : null}
-          <VolumeControl sliderClassName="hidden xl:flex" />
+          {/* Not on phones: as in Spotify, the phone's own buttons set the
+              volume there (an iPhone ignores a page's volume anyway). */}
+          <VolumeControl
+            className="hidden md:flex"
+            sliderClassName="hidden xl:flex"
+          />
           <Button
             type="button"
             variant="ghost"
