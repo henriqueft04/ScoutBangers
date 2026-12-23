@@ -29,7 +29,9 @@ function Slider({
       min={min}
       max={max}
       className={cn(
-        "relative flex w-full touch-none items-center select-none data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col",
+        // The ::before widens the press target past the 4px track (12px
+        // either side) without changing layout, so a tap near the line seeks.
+        "relative flex w-full touch-none items-center select-none before:absolute before:content-[''] data-[orientation=horizontal]:before:inset-x-0 data-[orientation=horizontal]:before:-inset-y-3 data-[orientation=vertical]:before:inset-y-0 data-[orientation=vertical]:before:-inset-x-3 data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col",
         className
       )}
       {...props}

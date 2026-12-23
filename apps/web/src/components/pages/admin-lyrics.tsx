@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Check, Play, RotateCcw, Trash2, X } from "lucide-react"
+import { Check, Pencil, Play, RotateCcw, Trash2, X } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 
@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/profile/confirm-dialog"
 import { usePendingList } from "@/hooks/usePendingList"
 import { usePlayer } from "@/hooks/usePlayer"
 import {
+  amendLyrics,
   approveLyrics,
   deleteApprovedLyrics,
   fetchLyricsSuggestions,
@@ -17,7 +18,12 @@ import {
   restoreLyrics,
   type PendingLyrics,
 } from "@/lib/song-lyrics"
-import { linesToText, lyricsKind } from "@/lib/synced-lyrics"
+import {
+  linesToText,
+  lyricsKind,
+  textToLines,
+  type LyricLine,
+} from "@/lib/synced-lyrics"
 
 type View = "pending" | "published" | "rejected"
 
@@ -59,10 +65,95 @@ export function AdminLyrics() {
   )
 }
 
+/**
+ * An admin fixing a suggestion before approving it: its words as text, the
+ * times kept (lines joined or split get theirs from the words around them).
+ * Saved over the suggestion, which then waits to be approved as fixed.
+ */
+function LyricsFix({
+  item,
+  onCancel,
+  onSaved,
+}: {
+  item: PendingLyrics
+  onCancel: () => void
+  onSaved: () => void
+}) {
+  const [text, setText] = React.useState(() => linesToText(item.lines))
+  const [error, setError] = React.useState<string | null>(null)
+  const [busy, setBusy] = React.useState(false)
+  const synced = lyricsKind(item.lines) === "synced"
+
+  const save = async () => {
+    const fixed: LyricLine[] = synced
+      ? textToLines(text, item.lines, { realign: true })
+      : textToLines(text)
+    const kind = lyricsKind(fixed)
+    if (kind === null || (synced && kind !== "synced")) {
+      setError(
+        synced
+          ? "Não deu para manter os tempos de todas as linhas. Corrige só as palavras, ou rejeita a sugestão."
+          : "A letra ficou vazia ou passa dos limites."
+      )
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await amendLyrics(item.id, fixed)
+      onSaved()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não foi possível guardar.")
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label
+        htmlFor={`fix-${item.id}`}
+        className="text-muted-foreground text-xs"
+      >
+        {synced
+          ? "Corrige as palavras. Os tempos mantêm-se, mesmo juntando ou partindo linhas."
+          : "Corrige a letra. Uma linha em branco separa estrofes."}
+      </label>
+      <textarea
+        id={`fix-${item.id}`}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        rows={14}
+        className="border-border bg-background focus-visible:ring-ring w-full resize-y rounded-md border p-3 text-sm leading-relaxed outline-none focus-visible:ring-2"
+      />
+      {error ? (
+        <p role="alert" className="text-destructive text-sm">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+          Cancelar
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={busy || text === linesToText(item.lines)}
+          onClick={() => void save()}
+        >
+          Guardar correção
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 function LyricsList({ view }: { view: View }) {
   const { songs, currentIndex, play } = usePlayer()
-  const { items, error, busyId, decide } = usePendingList(FETCH[view])
+  const { items, error, busyId, decide, refresh } = usePendingList(
+    FETCH[view]
+  )
   const [openId, setOpenId] = React.useState<string | null>(null)
+  const [fixingId, setFixingId] = React.useState<string | null>(null)
   const [confirmingReject, setConfirmingReject] =
     React.useState<PendingLyrics | null>(null)
   const [confirmingDelete, setConfirmingDelete] =
@@ -121,7 +212,18 @@ function LyricsList({ view }: { view: View }) {
                   </p>
                 ) : null}
               </div>
-              {openId === item.id ? (
+              {fixingId === item.id ? (
+                <LyricsFix
+                  item={item}
+                  onCancel={() => setFixingId(null)}
+                  onSaved={() => {
+                    // Shown again, fixed, for a look before approving.
+                    setFixingId(null)
+                    setOpenId(item.id)
+                    refresh()
+                  }}
+                />
+              ) : openId === item.id ? (
                 synced ? (
                   <div className="border-border h-64 rounded-md border">
                     <KaraokeView
@@ -136,7 +238,10 @@ function LyricsList({ view }: { view: View }) {
                   </pre>
                 )
               ) : null}
-              <div className="flex flex-wrap justify-end gap-2">
+              <div
+                className="flex flex-wrap justify-end gap-2"
+                hidden={fixingId === item.id}
+              >
                 <Button
                   type="button"
                   size="sm"
@@ -177,6 +282,16 @@ function LyricsList({ view }: { view: View }) {
                   </Button>
                 ) : (
                   <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={busyId === item.id}
+                      onClick={() => setFixingId(item.id)}
+                    >
+                      <Pencil className="size-4" />
+                      Corrigir
+                    </Button>
                     <Button
                       type="button"
                       size="sm"

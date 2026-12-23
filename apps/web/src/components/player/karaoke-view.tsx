@@ -15,11 +15,12 @@ const MANUAL_SCROLL_PAUSE_MS = 4000
 /** How far down the box the current line settles (about a third, as in Spotify). */
 const ANCHOR = 0.33
 
-// Bottom padding lets the last lines climb to the anchor too.
+// The scroll ends at the last line: the closing lines stay low in the box
+// instead of climbing to the anchor over empty space.
 const LOOK = {
-  inline: { box: "px-8 pt-10 pb-[60vh]", text: "text-3xl xl:text-4xl", gap: "h-8" },
-  sheet: { box: "px-5 pt-6 pb-[40vh]", text: "text-2xl sm:text-3xl", gap: "h-6" },
-  compact: { box: "px-4 py-3 pb-24", text: "text-lg", gap: "h-4" },
+  inline: { box: "px-8 pt-10 pb-10", text: "text-3xl xl:text-4xl", gap: "h-8" },
+  sheet: { box: "px-5 pt-6 pb-8", text: "text-2xl sm:text-3xl", gap: "h-6" },
+  compact: { box: "px-4 py-3", text: "text-lg", gap: "h-4" },
 }
 
 /**

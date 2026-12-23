@@ -22,6 +22,7 @@ export const fetchPendingLyrics = layer.fetchPending
 export const fetchLyricsSuggestions = layer.fetchSuggestions
 export const fetchPublishedLyrics = layer.fetchPublished
 export const approveLyrics = layer.approve
+export const amendLyrics = layer.amend
 export const rejectLyrics = layer.reject
 export const restoreLyrics = layer.restore
 

@@ -1,5 +1,11 @@
 import { refreshCatalog } from "./catalog"
 import { getDriveAccessToken } from "./drive-auth"
+import {
+  isInstrumentalsFolder,
+  syncInstrumentals,
+  type InstrumentalFile,
+  type InstrumentalsResult,
+} from "./instrumentals"
 
 interface Env {
   AUDIO_BUCKET: R2Bucket
@@ -19,8 +25,8 @@ interface DriveFile {
   modifiedTime: string
 }
 
-interface DriveListResponse {
-  files: DriveFile[]
+interface DriveListResponse<T = DriveFile> {
+  files: T[]
   nextPageToken?: string
 }
 
@@ -77,13 +83,20 @@ function resolveContentType(
  */
 const CONTENT_TYPE_VERSION = "2"
 
-async function listFolder(token: string, folderId: string): Promise<DriveFile[]> {
-  const out: DriveFile[] = []
+async function listFolder<T = DriveFile>(
+  token: string,
+  folderId: string,
+  {
+    kind = "mimeType contains 'audio/'",
+    fields = "id,name,mimeType,size,modifiedTime",
+  }: { kind?: string; fields?: string } = {}
+): Promise<T[]> {
+  const out: T[] = []
   let pageToken: string | undefined
   do {
     const params = new URLSearchParams({
-      q: `'${folderId}' in parents and mimeType contains 'audio/' and trashed = false`,
-      fields: "nextPageToken,files(id,name,mimeType,size,modifiedTime)",
+      q: `'${folderId}' in parents and ${kind} and trashed = false`,
+      fields: `nextPageToken,files(${fields})`,
       pageSize: "1000",
     })
     if (pageToken) params.set("pageToken", pageToken)
@@ -93,14 +106,20 @@ async function listFolder(token: string, folderId: string): Promise<DriveFile[]>
     if (!res.ok) {
       throw new Error(`Drive list failed: ${res.status} ${await res.text()}`)
     }
-    const data = (await res.json()) as DriveListResponse
+    const data = (await res.json()) as DriveListResponse<T>
     out.push(...data.files)
     pageToken = data.nextPageToken
   } while (pageToken)
   return out
 }
 
-async function copyOne(env: Env, token: string, file: DriveFile): Promise<void> {
+/** Copies a Drive file into R2, at its own id unless another key is given. */
+async function copyOne(
+  env: Env,
+  token: string,
+  file: Pick<DriveFile, "id" | "name" | "mimeType" | "modifiedTime">,
+  key: string = file.id
+): Promise<void> {
   const url = `${DRIVE_FILE_URL}/${encodeURIComponent(file.id)}?alt=media&acknowledgeAbuse=true`
   const upstream = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
@@ -109,9 +128,10 @@ async function copyOne(env: Env, token: string, file: DriveFile): Promise<void> 
     throw new Error(`Drive download failed for ${file.id}: ${upstream.status}`)
   }
   const contentType = resolveContentType(file, upstream.headers.get("content-type"))
-  await env.AUDIO_BUCKET.put(file.id, upstream.body, {
+  await env.AUDIO_BUCKET.put(key, upstream.body, {
     httpMetadata: { contentType },
     customMetadata: {
+      driveId: file.id,
       driveName: file.name,
       driveModifiedTime: file.modifiedTime,
       contentTypeVersion: CONTENT_TYPE_VERSION,
@@ -134,6 +154,8 @@ interface SyncResult {
   remaining: number
   /** Songs whose tags were read into the catalog this run. */
   tagged: number
+  /** The "Instrumentais" folder, or null when there's none. */
+  instrumentals: InstrumentalsResult | null
   /** Filled only when debug=1. First N rows of the comparison so we can
    *  confirm modifiedTime is actually changing. */
   debug?: DebugRow[]
@@ -150,6 +172,7 @@ async function runSync(env: Env, debug = false): Promise<SyncResult> {
     errors: [],
     remaining: 0,
     tagged: 0,
+    instrumentals: null,
   }
   if (debug) result.debug = []
 
@@ -211,7 +234,41 @@ async function runSync(env: Env, debug = false): Promise<SyncResult> {
     }
   }
   result.tagged = await refreshCatalog(env.AUDIO_BUCKET, files)
+  result.instrumentals = await runInstrumentals(
+    env,
+    token,
+    files,
+    PER_RUN_CAP - result.copied.length
+  )
   return result
+}
+
+/**
+ * The instrumentals in the "Instrumentais" folder inside the music folder
+ * (see instrumentals.ts). Shares the run's copy budget with the songs.
+ */
+async function runInstrumentals(
+  env: Env,
+  token: string,
+  songs: readonly DriveFile[],
+  budget: number
+): Promise<InstrumentalsResult | null> {
+  const folders = await listFolder<{ id: string; name: string }>(token, env.DRIVE_FOLDER_ID, {
+    kind: "mimeType = 'application/vnd.google-apps.folder'",
+    fields: "id,name",
+  })
+  const folder = folders.find((f) => isInstrumentalsFolder(f.name))
+  if (!folder) return null
+  const files = await listFolder<InstrumentalFile>(token, folder.id, {
+    fields: "id,name,mimeType,modifiedTime,appProperties",
+  })
+  return syncInstrumentals(
+    env.AUDIO_BUCKET,
+    files,
+    songs,
+    (file, key) => copyOne(env, token, file, key),
+    Math.max(0, budget)
+  )
 }
 
 export default {

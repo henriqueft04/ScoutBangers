@@ -7,6 +7,8 @@ export interface LyricsDraft {
   lines: LyricLine[] | null
   /** Fingerprint of the approved lyrics it started from (see `isStale`). */
   base?: string
+  /** `lines` began as an automatic transcription, timed by the machine. */
+  automatic?: boolean
 }
 
 /** A short fingerprint of a song's approved lyrics (null: none yet). */

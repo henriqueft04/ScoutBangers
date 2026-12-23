@@ -22,6 +22,7 @@ import { SongArtwork } from "@/components/library/song-artwork"
 import { sceneTint } from "@/lib/cover-scene"
 import { useArtworkTint } from "@/hooks/useArtworkTint"
 import { useAuth } from "@/hooks/useAuth"
+import { useAutoLyrics } from "@/hooks/useAutoLyrics"
 import { useChords, useLyrics } from "@/hooks/useLyrics"
 import { useSongLyrics } from "@/hooks/useSongLyrics"
 import { writeChordsPreference } from "@/lib/lyrics"
@@ -30,6 +31,7 @@ import { useTrackMetadata } from "@/hooks/useTrackMetadata"
 import { useConnect } from "@/hooks/useConnect"
 import { useJam } from "@/hooks/useJam"
 import { usePlayer } from "@/hooks/usePlayer"
+import { useInstrumental } from "@/lib/instrumental"
 import { artistHref } from "@/lib/artists"
 import { canShareImage, shareImage } from "@/lib/share"
 import { displayArtist, displayTitle } from "@/lib/song-display"
@@ -38,8 +40,10 @@ import { linesToText } from "@/lib/synced-lyrics"
 import { BottomSheet } from "./bottom-sheet"
 import { DeviceButton } from "./device-button"
 import { DownloadButton } from "./download-button"
+import { InstrumentalSegments } from "./instrumental-button"
 import { JamButton } from "./jam-button"
 import { OneTimeHint } from "@/components/common/one-time-hint"
+import { useBackToClose } from "@/hooks/useBackToClose"
 
 import { JamStatus } from "./jam-status"
 import { LyricsCard } from "./lyrics-card"
@@ -59,7 +63,7 @@ interface FullscreenPlayerProps {
    * desktop player-bar's queue/lyrics buttons so a single click jumps
    * straight to that view.
    */
-  initialPanel?: "queue" | "lyrics" | null
+  initialPanel?: "lyrics" | null
 }
 
 /**
@@ -68,6 +72,8 @@ interface FullscreenPlayerProps {
  * the chevron, the Escape key, or the OS back button (we push a history
  * entry on open so `popstate` collapses the sheet first).
  */
+const FULLSCREEN_LAYER = ["fullscreen"] as const
+
 export function FullscreenPlayer({ open, onClose, initialPanel = null }: FullscreenPlayerProps) {
   const { songs, currentIndex, next, prev } = usePlayer()
   const { outputElsewhere } = useConnect()
@@ -77,6 +83,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
   const remoteVolume = outputElsewhere || jam.status !== "idle"
   const navigate = useNavigate()
   const song = currentIndex !== null ? songs[currentIndex] : undefined
+  const instrumental = useInstrumental(song?.id)
   const meta = useTrackMetadata(song?.id, Boolean(song), song?.modifiedTime)
   const { copied, share } = useShareLink()
   const [storyBusy, setStoryBusy] = React.useState(false)
@@ -106,7 +113,13 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
   // A version approved here (lib/song-lyrics.ts) comes before the Cancioneiro's.
   // Only while the sheet is open: the lyrics card is all that needs it.
   const approved = useSongLyrics(open ? song?.id : undefined)
-  const lyrics = approved ? linesToText(approved) : cancioneiro
+  // With no words anywhere, the automatic draft shows, marked as uncorrected.
+  const draft = useAutoLyrics(
+    open && approved === null && !cancioneiro ? song?.id : undefined
+  )
+  const lyrics = approved
+    ? linesToText(approved)
+    : (cancioneiro ?? (draft ? linesToText(draft) : undefined))
   // The Cancioneiro's chord sheet carries its own words, so it stays on offer
   // when a version approved here replaces the plain text.
   const chords = useChords(song ? displayTitle(song, meta) : undefined)
@@ -122,10 +135,14 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
   // the local raw state. Only fires on the open transition so the user
   // can still close the panel without it snapping back.
   const wasOpenRef = React.useRef(open)
+  // Opened straight to the lyrics (the phone player bar's lyrics button):
+  // closing them closes the sheet too, back to the page it came from.
+  const openedForLyricsRef = React.useRef(false)
   React.useEffect(() => {
     if (open && !wasOpenRef.current) {
-      setQueueOpenRaw(initialPanel === "queue")
+      setQueueOpenRaw(false)
       setLyricsOpenRaw(initialPanel === "lyrics")
+      openedForLyricsRef.current = initialPanel === "lyrics"
     }
     wasOpenRef.current = open
   }, [open, initialPanel])
@@ -189,6 +206,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
       setQueueOpenRaw((prev) => {
         const value = typeof next === "function" ? next(prev) : next
         if (value) setLyricsOpenRaw(false)
+        if (value !== prev) openedForLyricsRef.current = false
         return value
       })
     },
@@ -199,62 +217,21 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
       setLyricsOpenRaw((prev) => {
         const value = typeof next === "function" ? next(prev) : next
         if (value) setQueueOpenRaw(false)
+        if (value !== prev) openedForLyricsRef.current = false
         return value
       })
     },
     []
   )
+  const closeQueue = React.useCallback(() => setQueueOpen(false), [setQueueOpen])
+  const closeLyrics = React.useCallback(() => {
+    if (openedForLyricsRef.current) onClose()
+    else setLyricsOpen(false)
+  }, [onClose, setLyricsOpen])
 
-  // OS back button while the queue panel is open should close just the
-  // queue, not the fullscreen sheet. Push a marker on open and listen
-  // for popstate; ignore the navigation when state.queue is set.
-  React.useEffect(() => {
-    if (!open || !queueOpen) return
-    const marker = { fullscreen: true, queue: true }
-    window.history.pushState(marker, "")
-    const onPop = (event: PopStateEvent) => {
-      // Only close the queue if the new state is no longer the queue
-      // marker. Without this guard the fullscreen popstate listener
-      // would also fire and tear the whole sheet down.
-      const state = event.state as { queue?: boolean } | null
-      if (state?.queue) return
-      setQueueOpen(false)
-    }
-    window.addEventListener("popstate", onPop)
-    return () => {
-      window.removeEventListener("popstate", onPop)
-      if (
-        typeof window.history.state === "object" &&
-        window.history.state !== null &&
-        (window.history.state as { queue?: boolean }).queue
-      ) {
-        window.history.back()
-      }
-    }
-  }, [open, queueOpen, setQueueOpen])
-
-  // Same back-button bookkeeping for the lyrics panel.
-  React.useEffect(() => {
-    if (!open || !lyricsOpen) return
-    const marker = { fullscreen: true, lyrics: true }
-    window.history.pushState(marker, "")
-    const onPop = (event: PopStateEvent) => {
-      const state = event.state as { lyrics?: boolean } | null
-      if (state?.lyrics) return
-      setLyricsOpen(false)
-    }
-    window.addEventListener("popstate", onPop)
-    return () => {
-      window.removeEventListener("popstate", onPop)
-      if (
-        typeof window.history.state === "object" &&
-        window.history.state !== null &&
-        (window.history.state as { lyrics?: boolean }).lyrics
-      ) {
-        window.history.back()
-      }
-    }
-  }, [open, lyricsOpen, setLyricsOpen])
+  // The back button closes the queue or lyrics panel first, then the sheet.
+  useBackToClose(open && queueOpen, "queue", closeQueue, FULLSCREEN_LAYER)
+  useBackToClose(open && lyricsOpen, "lyrics", closeLyrics, FULLSCREEN_LAYER)
 
   const handleShare = React.useCallback(async () => {
     if (!song) return
@@ -290,39 +267,16 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
     if (!open) return
     const handler = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return
-      if (queueOpen) setQueueOpen(false)
-      else if (lyricsOpen) setLyricsOpen(false)
+      if (queueOpen) closeQueue()
+      else if (lyricsOpen) closeLyrics()
       else onClose()
     }
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [open, onClose, queueOpen, lyricsOpen, setQueueOpen, setLyricsOpen])
+  }, [open, onClose, queueOpen, lyricsOpen, closeQueue, closeLyrics])
 
-  // Push a history entry while open, so the OS/browser back button collapses
-  // the sheet rather than navigating away. We pop it on close.
-  React.useEffect(() => {
-    if (!open) return
-    const marker = { fullscreen: true }
-    window.history.pushState(marker, "")
-    const onPop = (event: PopStateEvent) => {
-      // If the new state still belongs to the fullscreen sheet (e.g.
-      // we just dropped from the deeper queue marker), stay open.
-      const state = event.state as { fullscreen?: boolean } | null
-      if (state?.fullscreen) return
-      onClose()
-    }
-    window.addEventListener("popstate", onPop)
-    return () => {
-      window.removeEventListener("popstate", onPop)
-      if (
-        typeof window.history.state === "object" &&
-        window.history.state !== null &&
-        (window.history.state as { fullscreen?: boolean }).fullscreen
-      ) {
-        window.history.back()
-      }
-    }
-  }, [open, onClose])
+  // Back collapses the sheet rather than navigating away.
+  useBackToClose(open, "fullscreen", onClose)
 
   // Lock body scroll while open.
   React.useEffect(() => {
@@ -537,7 +491,14 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
         >
           <ChevronDown />
         </Button>
-        <JamStatus />
+        {/* Where "A reproduzir" would say nothing new, a song that has an
+            instrumental offers it. A jam, or playing on another device,
+            keeps the header for itself. */}
+        {song && instrumental.available && !outputElsewhere && jam.status === "idle" ? (
+          <InstrumentalSegments songId={song.id} />
+        ) : (
+          <JamStatus />
+        )}
         {song ? (
           <div className="flex items-center gap-1">
             <DownloadButton key={song.id} song={song} showLabel />
@@ -630,7 +591,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
             />
           ) : null}
           {/* Mobile actions row, each icon named underneath:
-              share | device | jam | story | playlist | lyrics | queue */}
+              share | device | jam | story | playlist | lyrics (no card) | queue */}
           {song ? (
             <div className="flex items-start px-1 md:hidden">
               <LabeledAction label="Partilhar">
@@ -681,23 +642,27 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
                   className="touch-manipulation size-11"
                 />
               </LabeledAction>
-              <LabeledAction label="Letra">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={lyricsOpen ? "Fechar letra" : "Abrir letra"}
-                  aria-pressed={lyricsOpen}
-                  onClick={() => setLyricsOpen((v) => !v)}
-                  data-tour-id="player-lyrics"
-                  className={cn(
-                    "touch-manipulation size-11",
-                    lyricsOpen && "text-primary"
-                  )}
-                >
-                  <FileText className="size-5" />
-                </Button>
-              </LabeledAction>
+{/* With lyrics, the big card below opens them; the button is
+                  only for songs without, to add or suggest some. */}
+              {lyrics ? null : (
+                <LabeledAction label="Letra">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={lyricsOpen ? "Fechar letra" : "Abrir letra"}
+                    aria-pressed={lyricsOpen}
+                    onClick={() => setLyricsOpen((v) => !v)}
+                    data-tour-id="player-lyrics"
+                    className={cn(
+                      "touch-manipulation size-11",
+                      lyricsOpen && "text-primary"
+                    )}
+                  >
+                    <FileText className="size-5" />
+                  </Button>
+                </LabeledAction>
+              )}
               <LabeledAction label="Fila">
                 <span data-tour-id="player-queue" className="inline-flex">
                   <QueueToggleButton
@@ -709,7 +674,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
               </LabeledAction>
             </div>
           ) : null}
-          {/* Desktop: share | device | jam | playlist, the volume slider in the middle, lyrics | queue */}
+          {/* Desktop: share | device | jam | playlist, the volume slider in the middle, lyrics (no card) | queue */}
           {song ? (
             <div className="mt-2 hidden items-center gap-1 md:flex">
               <Button
@@ -733,18 +698,20 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
                 className="mx-2 min-w-0 flex-1"
                 sliderClassName="w-auto min-w-0 flex-1"
               />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={lyricsOpen ? "Fechar letra" : "Abrir letra"}
-                aria-pressed={lyricsOpen}
-                onClick={() => setLyricsOpen((v) => !v)}
-                data-tour-id="player-lyrics"
-                className={cn("size-10", lyricsOpen && "text-primary")}
-              >
-                <FileText className="size-5" />
-              </Button>
+              {lyrics ? null : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={lyricsOpen ? "Fechar letra" : "Abrir letra"}
+                  aria-pressed={lyricsOpen}
+                  onClick={() => setLyricsOpen((v) => !v)}
+                  data-tour-id="player-lyrics"
+                  className={cn("size-10", lyricsOpen && "text-primary")}
+                >
+                  <FileText className="size-5" />
+                </Button>
+              )}
               <span data-tour-id="player-queue" className="inline-flex">
                 <QueueToggleButton
                   open={queueOpen}
@@ -761,6 +728,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
         <div className="flex shrink-0 justify-center px-6 pb-8">
           <LyricsCard
             lyrics={lyrics}
+            uncorrected={Boolean(draft)}
             tint={tint}
             onExpand={() => setLyricsOpen(true)}
             onChords={
@@ -786,10 +754,10 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
           <BottomSheet
             key="queue"
             open={queueOpen}
-            onClose={() => setQueueOpen(false)}
+            onClose={closeQueue}
             ariaLabel="Fila"
           >
-            <QueuePanel onClose={() => setQueueOpen(false)} />
+            <QueuePanel onClose={closeQueue} />
           </BottomSheet>
         ) : null}
         {lyricsOpen ? (
@@ -803,7 +771,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
             animate={{ opacity: 1, y: 0, transition: { duration: 0.28, ease: [0.23, 1, 0.32, 1] } }}
             exit={{ opacity: 0, y: 16, transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}
           >
-            <LyricsPanel onClose={() => setLyricsOpen(false)} />
+            <LyricsPanel onClose={closeLyrics} />
           </motion.div>
         ) : null}
       </AnimatePresence>

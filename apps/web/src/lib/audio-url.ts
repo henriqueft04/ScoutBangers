@@ -1,4 +1,6 @@
 import { AUDIO_CACHE } from "./audio-cache-name"
+import { wantsInstrumental } from "./instrumental"
+import { instrumentalKey } from "./song-catalog"
 
 const AUDIO_BASE_URL =
   (import.meta.env.VITE_AUDIO_BASE_URL as string | undefined) ??
@@ -11,6 +13,19 @@ const AUDIO_BASE_URL =
  */
 export function streamUrl(id: string): string {
   return `${AUDIO_BASE_URL}/${encodeURIComponent(id)}`
+}
+
+/** The version of a song without the voices (see song-catalog.ts). */
+export function instrumentalUrl(id: string): string {
+  return `${AUDIO_BASE_URL}/${instrumentalKey(encodeURIComponent(id))}`
+}
+
+/**
+ * The network URL the player wants for a song: its instrumental while
+ * instrumental mode is on (see instrumental.ts), the song otherwise.
+ */
+export function playbackUrl(id: string): string {
+  return wantsInstrumental(id) ? instrumentalUrl(id) : streamUrl(id)
 }
 
 /**
@@ -27,7 +42,17 @@ const resolvedSrcMap = new Map<string, string>()
  * call `resolveAudioSrc` in the background to warm the map.
  */
 export function peekResolvedSrc(songId: string): string {
-  return resolvedSrcMap.get(songId) ?? streamUrl(songId)
+  const downloaded = resolvedSrcMap.get(songId)
+  // Downloads are of the song itself, with the voices. Instrumental mode
+  // streams instead, except offline, where the download is all there is.
+  if (wantsInstrumental(songId) && !(downloaded && isOffline())) {
+    return instrumentalUrl(songId)
+  }
+  return downloaded ?? streamUrl(songId)
+}
+
+function isOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false
 }
 
 /**

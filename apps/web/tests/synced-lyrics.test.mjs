@@ -244,3 +244,39 @@ test("the re-sync migration refuses only with reasons the app can tell", () => {
   }
   assert.ok(!raised.includes("Lyrics already synced"))
 })
+
+// What speech recognition heard, timed; a person then fixes words and line cuts.
+const heard = lines(
+  [10, "noite cai e o medo ven"], [14, "tumulto que sedus"], [null, ""],
+  [20, "das trevas chorre fa"], [24, "imensidao no mar"], [30, ""],
+  [40, "a luz que te da a vida"])
+
+test("realign: joined lines keep the time of the first", () => {
+  const out = L.textToLines("Noite cai e o medo vem, tumulto que seduz\n\nDas trevas corre\nImensidão no mar\n\nA luz que te dá a vida",
+    heard, { realign: true })
+  assert.deepEqual(out.map((l) => l.t), [10, null, 20, 24, 30, 40])
+  assert.equal(L.lyricsKind(out), "synced")
+})
+
+test("realign: a split line starts its second half later, never earlier", () => {
+  const out = L.textToLines("Noite cai\ne o medo vem\ntumulto que seduz\n\nDas trevas corre\nImensidão no mar\n\nA luz que te dá a vida",
+    heard, { realign: true })
+  const t = out.map((l) => l.t)
+  assert.equal(t[0], 10)
+  assert.ok(t[1] > 10 && t[1] < 14, `second half at ${t[1]}`)
+  assert.equal(t[2], 14)
+  assert.equal(L.lyricsKind(out), "synced")
+})
+
+test("realign: a line with nothing in common sits between its neighbours", () => {
+  const out = L.textToLines("Noite cai e o medo vem\nxxx yyy\ntumulto que seduz\n\nDas trevas corre\nImensidão no mar\n\nA luz que te dá a vida",
+    heard, { realign: true })
+  assert.equal(out[1].t, 12)
+  assert.equal(L.lyricsKind(out), "synced")
+})
+
+test("realign: unrelated text is left to be marked by hand", () => {
+  assert.equal(L.realignMarks(lines([null, "outra cantiga qualquer"], [null, "sem nada a ver"]), heard), null)
+  // Without the option an added line still keeps only the marks before it.
+  assert.deepEqual(L.textToLines("um\nnovo\ndos\n\ntrês", previous).map((l) => l.t), [1, null, null, null, null])
+})

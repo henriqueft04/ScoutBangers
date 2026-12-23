@@ -6,6 +6,7 @@ import {
   Pause,
   Play,
   RefreshCw,
+  TriangleAlert,
   X,
 } from "lucide-react"
 
@@ -23,6 +24,7 @@ import { LyricsEditor } from "@/components/player/lyrics-editor"
 import { ConfirmDialog } from "@/components/profile/confirm-dialog"
 import { useArtworkTint } from "@/hooks/useArtworkTint"
 import { useAuth } from "@/hooks/useAuth"
+import { useAutoLyrics } from "@/hooks/useAutoLyrics"
 import { useChords, useLyrics } from "@/hooks/useLyrics"
 import { usePlayer } from "@/hooks/usePlayer"
 import { useSongChords } from "@/hooks/useSongChords"
@@ -38,6 +40,7 @@ import {
 } from "@/lib/lyrics"
 import { loadChordDraft } from "@/lib/chord-draft"
 import { visibleChords, type ChordEntry } from "@/lib/chord-sheet"
+import { fetchAutoLyrics } from "@/lib/auto-lyrics"
 import { fingerprint, loadDraft } from "@/lib/lyrics-draft"
 import { forgetApprovedChords, hasPendingChords } from "@/lib/song-chords"
 import { displayArtist, displayTitle } from "@/lib/song-display"
@@ -50,10 +53,12 @@ import {
   clearMarks,
   linesToText,
   lyricsKind,
+  realignMarks,
   textToLines,
   type LyricLine,
 } from "@/lib/synced-lyrics"
 
+import { InstrumentalSwitch } from "./instrumental-button"
 import { lyricsSurfaceStyle } from "./lyrics-surface"
 
 interface LyricsPanelProps {
@@ -280,6 +285,11 @@ export function LyricsPanel({
   const approved = useSongLyrics(song?.id)
   const approvedVersion = fingerprint(approved ?? null)
   const synced = approved && lyricsKind(approved) === "synced" ? approved : null
+  // With no words anywhere, what the machine heard shows, under a warning,
+  // until someone corrects it. Only once it is known that nothing was approved.
+  const draft = useAutoLyrics(
+    approved === null && !cancioneiro ? song?.id : undefined
+  )
   const lyrics = approved ? linesToText(approved) : cancioneiro
   // The Cancioneiro chords stay on offer when a version was approved here
   // (a synced Cancioneiro song keeps its chord sheet). They carry their own
@@ -298,7 +308,7 @@ export function LyricsPanel({
   // Chords added here belong to the approved lines and win; otherwise the
   // Cancioneiro's sheet, even over karaoke.
   const cancioneiroSheet = showChords && Boolean(chordText) && layerChords.size === 0
-  const karaoke = synced && !cancioneiroSheet ? synced : null
+  const karaoke = synced && !cancioneiroSheet ? synced : draft
   const toggleChords = () => {
     const next = !chordsOn
     setChordsOn(next)
@@ -317,6 +327,8 @@ export function LyricsPanel({
     songId: string
     title: string
     initialLines: LyricLine[]
+    /** initialLines is an automatic transcription, to be corrected. */
+    automatic: boolean
     base: string
     canSendTextOnly: boolean
   } | null>(null)
@@ -353,18 +365,33 @@ export function LyricsPanel({
     chordLayer
   )
 
-  const openEditor = () => {
+  const openEditor = async () => {
     if (!song || !title) return
     setDeleteError(null)
+    // A song with no words anywhere starts from what the machine heard, timed,
+    // for the person to correct (unless they already have a draft of their own).
+    let automatic: LyricLine[] | null = null
+    if (!loadDraft(song.id)) {
+      if (!approved && !cancioneiro) {
+        automatic = await fetchAutoLyrics(song.id)
+      } else if (approved && !synced) {
+        // Words saved without times, on a song the machine also heard: its
+        // times are put on the saved words, so the sync isn't done by hand.
+        const heard = await fetchAutoLyrics(song.id)
+        automatic = heard ? realignMarks(approved, heard) : null
+      }
+    }
     setEditing({
       songId: song.id,
       title,
       // Someone re-timing a synced song starts from its words with no marks;
       // an admin editing keeps them to adjust.
       initialLines:
-        synced && !isAdmin
+        automatic ??
+        (synced && !isAdmin
           ? clearMarks(synced)
-          : (approved ?? cancioneiroToLines(cancioneiro ?? "")),
+          : (approved ?? cancioneiroToLines(cancioneiro ?? ""))),
+      automatic: automatic !== null,
       base: fingerprint(approved ?? null),
       // Others only add text where there is none at all.
       canSendTextOnly: isAdmin ? !synced : !approved && !cancioneiro,
@@ -383,7 +410,7 @@ export function LyricsPanel({
             type="button"
             variant="ghost"
             size="sm"
-            onClick={openEditor}
+            onClick={() => void openEditor()}
             className={cn("bg-white/10", SURFACE_BUTTON)}
           >
             {hasDraft ? "Continuar rascunho" : "Editar"}
@@ -413,9 +440,11 @@ export function LyricsPanel({
                 ? "Sugerir nova sincronização"
                 : lyrics
                   ? "Sugerir sincronização"
-                  : "Adicionar letra"
+                  : draft
+                    ? "Corrigir letra"
+                    : "Adicionar letra"
           }
-          onOpen={openEditor}
+          onOpen={() => void openEditor()}
           onSignIn={() => setSignInOpen(true)}
         />
       )
@@ -496,6 +525,7 @@ export function LyricsPanel({
             size="icon-sm"
             aria-label="Fechar letra"
             onClick={onClose}
+            data-tour-id="lyrics-close"
             className={SURFACE_BUTTON}
           >
             {/* Sheet slides down to close; the desktop panel just goes away. */}
@@ -510,6 +540,9 @@ export function LyricsPanel({
             <p className="truncate text-xs text-white/70">{artist}</p>
           ) : null}
         </div>
+        {song && !busy ? (
+          <InstrumentalSwitch songId={song.id} />
+        ) : null}
         {hasChords && !busy ? (
           <button
             type="button"
@@ -584,6 +617,7 @@ export function LyricsPanel({
             key={editing.songId}
             songId={editing.songId}
             initialLines={editing.initialLines}
+            automatic={editing.automatic}
             base={editing.base}
             canSendTextOnly={editing.canSendTextOnly}
             isAdmin={isAdmin}
@@ -610,6 +644,19 @@ export function LyricsPanel({
           />
         </div>
       ) : (
+        <>
+        {draft ? (
+          <p
+            role="note"
+            className="mx-3 mb-1 flex items-start gap-2 rounded-lg bg-black/25 px-3 py-2 text-xs leading-snug text-white md:mx-6"
+          >
+            <TriangleAlert aria-hidden className="mt-px size-4 shrink-0" />
+            <span>
+              <strong className="font-semibold">Letra por corrigir.</strong>{" "}
+              Foi ouvida por um modelo no meu computador e deve ter palavras erradas.
+            </span>
+          </p>
+        ) : null}
         <div
           className={cn(
             "min-h-0 flex-1 overscroll-contain",
@@ -701,6 +748,7 @@ export function LyricsPanel({
             </div>
           )}
         </div>
+        </>
       )}
 
       {!busy && (actions || chordActions) ? (

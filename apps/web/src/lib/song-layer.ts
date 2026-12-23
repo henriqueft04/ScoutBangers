@@ -317,6 +317,24 @@ export function createSongLayer<T, K extends string>(config: {
   }
 
   /** Admin: turns a suggestion down, unless it was already decided. */
+  /**
+   * An admin's correction to a suggestion still waiting (a typo, a misplaced
+   * chord), so it can be approved as fixed instead of rejected and redone.
+   * The database checks the new value as it did the one sent.
+   */
+  async function amend(id: string, value: T): Promise<void> {
+    const { data, error } = await db()
+      .from(submissions)
+      .update({ [column]: value })
+      .eq("id", id)
+      .eq("status", "pending")
+      .select("id")
+    if (error) {
+      console.warn(tag, "amend failed:", error)
+      throw new Error("Não foi possível guardar a correção.")
+    }
+    if (data.length === 0) throw new Error(errors["Suggestion not found"])
+  }
   async function reject(id: string): Promise<void> {
     const { data, error } = await db()
       .from(submissions)
@@ -343,6 +361,7 @@ export function createSongLayer<T, K extends string>(config: {
     fetchPublished,
     fetchMine,
     approve,
+    amend,
     reject,
     restore,
   }

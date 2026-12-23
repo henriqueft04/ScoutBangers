@@ -1,14 +1,16 @@
 import * as React from "react"
-import { Check, X } from "lucide-react"
+import { Check, Pencil, X } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
 
 import { ChordPreview } from "@/components/player/chorded-lyrics"
+import { ChordSheetEditor } from "@/components/player/chord-sheet-editor"
 import { usePendingList } from "@/hooks/usePendingList"
 import { useSongLyrics } from "@/hooks/useSongLyrics"
 import { usePlayer } from "@/hooks/usePlayer"
 import { visibleChords } from "@/lib/chord-sheet"
 import {
+  amendChords,
   approveChords,
   fetchPendingChords,
   rejectChords,
@@ -22,12 +24,16 @@ function ChordCard({
   title,
   busy,
   onDecide,
+  onAmended,
 }: {
   item: PendingChords
   title: string
   busy: boolean
   onDecide: (action: () => Promise<void>) => void
+  /** The suggestion was corrected: load it again. */
+  onAmended: () => void
 }) {
+  const [fixing, setFixing] = React.useState(false)
   // undefined: loading or unreadable (retry); null: no approved lyric.
   const lines = useSongLyrics(item.songId)
   const shown = React.useMemo(
@@ -58,6 +64,23 @@ function ChordCard({
             Tentar de novo
           </Button>
         </div>
+      ) : lines && fixing ? (
+        // The same sheet editor people use, saving over the suggestion.
+        <div className="border-border flex h-[40rem] flex-col overflow-hidden rounded-lg border">
+          <ChordSheetEditor
+            songId={item.songId}
+            lines={lines}
+            layer={item.chords}
+            isAdmin
+            onClose={() => setFixing(false)}
+            onSent={() => {
+              setFixing(false)
+              onAmended()
+            }}
+            onSave={(layer) => amendChords(item.id, layer)}
+            saveLabel="Guardar correção"
+          />
+        </div>
       ) : lines ? (
         // Dark surface: the chord gold is made for it and unreadable on the light page.
         <div className="max-h-96 overflow-y-auto rounded-lg bg-neutral-900 p-4 text-base leading-[2.2] text-white">
@@ -78,7 +101,17 @@ function ChordCard({
           com a letra
         </p>
       ) : null}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2" hidden={fixing}>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={busy || !lines}
+          onClick={() => setFixing(true)}
+        >
+          <Pencil className="size-4" />
+          Corrigir
+        </Button>
         <Button
           type="button"
           size="sm"
@@ -106,7 +139,8 @@ function ChordCard({
 /** Admin tab: chord suggestions waiting for approval. */
 export function AdminChords() {
   const { songs } = usePlayer()
-  const { items, error, busyId, decide } = usePendingList(fetchPendingChords)
+  const { items, error, busyId, decide, refresh } =
+    usePendingList(fetchPendingChords)
 
   if (!items && !error) {
     return (
@@ -138,6 +172,7 @@ export function AdminChords() {
             }
             busy={busyId === item.id}
             onDecide={(action) => void decide(item.id, action)}
+            onAmended={refresh}
           />
         ))}
       </ul>

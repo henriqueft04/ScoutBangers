@@ -5,7 +5,12 @@ import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { EmptyState } from "@/components/library/empty-state"
-import { PlaylistRow } from "@/components/playlists/playlist-row"
+import {
+  PLAYLIST_GRID,
+  PlaylistRow,
+  PlaylistTile,
+} from "@/components/playlists/playlist-row"
+import { useWideLayout } from "@/hooks/useWideLayout"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
 import {
   DISCOVER_PAGE_SIZE,
@@ -41,6 +46,8 @@ export function DiscoverPlaylists() {
   const requestRef = React.useRef(0)
 
   const q = debounced.trim()
+  const wide = useWideLayout()
+  const Item = wide ? PlaylistTile : PlaylistRow
 
   React.useEffect(() => {
     const request = ++requestRef.current
@@ -80,8 +87,10 @@ export function DiscoverPlaylists() {
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="relative">
+    <div className="flex flex-col gap-3 2xl:gap-5">
+      {/* Wide: search and sort share a line above the grid. */}
+      <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center">
+      <div className="relative 2xl:w-96">
         <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
         <input
           type="search"
@@ -110,6 +119,7 @@ export function DiscoverPlaylists() {
           </button>
         ))}
       </div>
+      </div>
 
       {items === null && loading ? (
         <EmptyState variant="loading" />
@@ -125,10 +135,10 @@ export function DiscoverPlaylists() {
           }
         />
       ) : (
-        <ul role="list" className="flex flex-col gap-1">
+        <ul role="list" className={wide ? PLAYLIST_GRID : "flex flex-col gap-1"}>
           {items.map((playlist) => (
-            <li key={playlist.id}>
-              <PlaylistRow
+            <li key={playlist.id} className="min-w-0">
+              <Item
                 id={playlist.id}
                 name={playlist.name}
                 ownerName={playlist.ownerDisplayName}

@@ -8,6 +8,7 @@ import { ListeningStats } from "@/components/profile/listening-stats"
 import { ProfileTops } from "@/components/profile/profile-tops"
 import { ProfileHeader } from "@/components/profile/profile-header"
 import { useAuth } from "@/hooks/useAuth"
+import { useWideLayout } from "@/hooks/useWideLayout"
 import { useTopStats, useUserListeningStats } from "@/hooks/useTopStats"
 import { useUserBadges } from "@/hooks/useUserBadges"
 import { friendlyError, isUuid } from "@/lib/api-error"
@@ -47,6 +48,7 @@ export function PublicProfilePage() {
   const { userId } = useParams<{ userId: string }>()
   const navigate = useNavigate()
   const { user } = useAuth()
+  const wide = useWideLayout()
   const handleBack = React.useCallback(() => {
     // Prefer browser-back so users land on whatever they came from
     // (a friends-feed click, a search result, etc). Fall back to the
@@ -206,8 +208,13 @@ export function PublicProfilePage() {
   const isSelf = user?.id === profile.id
 
   return (
-    <div className="mx-auto w-full max-w-3xl pb-4">
+    // Wide screens: the same two columns as the person's own profile page.
+    <div className="mx-auto w-full max-w-3xl pb-4 2xl:grid 2xl:max-w-[96rem] 2xl:grid-cols-[26rem_minmax(0,1fr)] 2xl:items-start 2xl:gap-10 2xl:px-10 2xl:pt-6">
+      <div className="2xl:sticky 2xl:top-[calc(var(--header-height,3.5rem)+1.5rem)]">
+      {/* Wide: one card for who this is — banner, name and distinctions. */}
+      <div className="2xl:border-border 2xl:overflow-hidden 2xl:rounded-2xl 2xl:border 2xl:pb-5">
       <ProfileHeader
+        column
         displayName={displayName}
         avatarUrl={profile.avatar_url}
         bannerUrl={profile.banner_url}
@@ -238,18 +245,27 @@ export function PublicProfilePage() {
           ) : null
         }
       />
+      {wide ? (
+        <div className="border-border mx-5 mt-5 border-t pt-5 empty:hidden">
+          <ListenerBadges userId={userId} counts={badgeCounts} />
+        </div>
+      ) : null}
+      </div>
+      </div>
 
-      <div className="flex flex-col gap-6 px-3 pt-6 md:px-6">
-      <ListenerBadges userId={userId} counts={badgeCounts} />
+      <div className="flex min-w-0 flex-col gap-6 px-3 pt-6 md:px-6 2xl:px-0 2xl:pt-0">
+      {wide ? null : <ListenerBadges userId={userId} counts={badgeCounts} />}
 
       <ListeningStats stats={listeningStats} />
 
+      <div className="flex flex-col gap-6 2xl:grid 2xl:grid-cols-2 2xl:items-start 2xl:gap-8 2xl:*:min-w-0">
       <ProfileTops
         topSongs={topSongs}
         topArtists={topArtists}
         emptySongsMessage="Ainda não há reproduções."
         emptyArtistsMessage="Ainda não há reproduções de artistas."
       />
+      </div>
 
 
       <section className="flex flex-col gap-2">

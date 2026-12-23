@@ -39,6 +39,7 @@ const resumeAt = (lines: LyricLine[]) =>
 export function LyricsEditor({
   songId,
   initialLines,
+  automatic = false,
   base,
   canSendTextOnly,
   isAdmin,
@@ -48,6 +49,8 @@ export function LyricsEditor({
   songId: string
   /** Used only when there is no draft. */
   initialLines: LyricLine[]
+  /** initialLines were heard by speech recognition: timed, words to check. */
+  automatic?: boolean
   /** Fingerprint of the approved lyrics `initialLines` came from. */
   base: string
   canSendTextOnly: boolean
@@ -69,8 +72,11 @@ export function LyricsEditor({
         text: linesToText(initialLines),
         lines: initialLines.length ? initialLines : null,
         base,
+        automatic,
       }
   )
+  // The draft's own word on it: it may have been started on another visit.
+  const fromMachine = Boolean(draft.automatic)
   const [step, setStep] = React.useState<"text" | "mark" | "review">("text")
   const [error, setError] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
@@ -88,7 +94,12 @@ export function LyricsEditor({
   const canPause = canMark && pauseSpot(lines) !== null
 
   const keep = (text: string, newLines: LyricLine[] | null) => {
-    const updated = { text, lines: newLines, base: draft.base }
+    const updated = {
+      text,
+      lines: newLines,
+      base: draft.base,
+      automatic: draft.automatic,
+    }
     setDraft(updated)
     saveDraft(songId, updated)
   }
@@ -96,7 +107,11 @@ export function LyricsEditor({
 
   /** The typed text as lines, or null after saying what is wrong with it. */
   const parse = (): LyricLine[] | null => {
-    const parsed = textToLines(draft.text, draft.lines ?? undefined)
+    // A machine's lines get joined and split as they are corrected: their
+    // times follow the words instead of being lost.
+    const parsed = textToLines(draft.text, draft.lines ?? undefined, {
+      realign: fromMachine,
+    })
     if (parsed.length === 0) {
       setError("Escreve pelo menos uma linha.")
       return null
@@ -218,6 +233,7 @@ export function LyricsEditor({
       text: linesToText(initialLines),
       lines: initialLines.length ? initialLines : null,
       base,
+      automatic,
     })
     setStep("text")
   }
@@ -229,6 +245,17 @@ export function LyricsEditor({
       </Button>
     </div>
   ) : null
+
+  const automaticNotice = fromMachine ? (
+      <p
+        role="status"
+        className="border-border bg-muted border-b px-4 py-3 text-sm"
+      >
+        Rascunho automático: a letra foi ouvida por um modelo corrido no meu computador e já vem
+        sincronizada, mas deve ter palavras erradas. Corrige-as, junta ou parte
+        linhas à vontade: os tempos acompanham as palavras.
+      </p>
+    ) : null
 
   const errorText = error ? (
     <p role="alert" className="text-destructive text-sm">
@@ -242,6 +269,7 @@ export function LyricsEditor({
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         {staleNotice}
+        {automaticNotice}
         <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 py-3">
           <label
             htmlFor="lyrics-text"
@@ -265,18 +293,33 @@ export function LyricsEditor({
           {canSendTextOnly ? (
             <Button
               type="button"
-              variant="outline"
+              variant={fromMachine ? "default" : "outline"}
               disabled={busy}
               onClick={() => {
                 const parsed = parse()
-                if (parsed) void send(clearMarks(parsed))
+                if (!parsed) return
+                // A machine's draft is sent with its times: "only the
+                // words" here would throw the sync away without saying so.
+                // The times go only if every line still has one.
+                void send(
+                  fromMachine && lyricsKind(parsed) === "synced"
+                    ? parsed
+                    : clearMarks(parsed)
+                )
               }}
             >
-              {isAdmin ? "Guardar só a letra" : "Enviar só a letra"}
+              {fromMachine
+                ? isAdmin
+                  ? "Guardar"
+                  : "Enviar"
+                : isAdmin
+                  ? "Guardar só a letra"
+                  : "Enviar só a letra"}
             </Button>
           ) : null}
           <Button
             type="button"
+            variant={fromMachine ? "outline" : "default"}
             onClick={() => {
               const parsed = parse()
               if (!parsed) return
@@ -286,7 +329,7 @@ export function LyricsEditor({
               startMarking(parsed)
             }}
           >
-            Sincronizar
+            {fromMachine ? "Ajustar tempos" : "Sincronizar"}
           </Button>
         </div>
       </div>

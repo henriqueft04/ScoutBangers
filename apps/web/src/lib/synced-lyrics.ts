@@ -94,10 +94,153 @@ function keepMarks(
   return kept
 }
 
-/** Typed or pasted text as lines, keeping the times of `previous` if given. */
+/** A line's words, for comparing: lower case, no accents or punctuation. */
+const wordsOf = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .match(/[\p{L}\p{N}]+/gu) ?? []
+
+/** The fewest of the new words that must be found in the old ones to trust the result. */
+const REALIGN_MIN_MATCH = 0.4
+
+/**
+ * Times for `lines` taken from `previous`, a fully timed version of the same
+ * song whose lines are cut differently or worded a little differently (what
+ * speech recognition heard, then corrected by a person: lines joined, split,
+ * added, words fixed). Matches the two word by word, so each line starts when
+ * its first words were sung. A blank line keeps an instrumental that falls
+ * between its neighbours. Null when `previous` isn't fully timed or the two
+ * have too little in common: then there is nothing to go by.
+ */
+export function realignMarks(
+  lines: LyricLine[],
+  previous: LyricLine[]
+): LyricLine[] | null {
+  const timed = previous.filter((line) => line.t !== null)
+  if (previous.some((line) => isSung(line) && line.t === null)) return null
+
+  // Every old word with about when it was sung: spread over its line, which
+  // lasts until the next timed line (but not through a long instrumental).
+  const oldWords: string[] = []
+  const oldTimes: number[] = []
+  timed.forEach((line, i) => {
+    if (!isSung(line)) return
+    const words = wordsOf(line.text)
+    const start = line.t!
+    const until = timed[i + 1]?.t ?? start + 4
+    const span = Math.max(0, Math.min(until - start, words.length * 0.6 + 0.5))
+    words.forEach((word, k) => {
+      oldWords.push(word)
+      oldTimes.push(start + (span * k) / words.length)
+    })
+  })
+
+  const newWords: string[] = []
+  const lineOf: number[] = []
+  const placeInLine: number[] = []
+  lines.forEach((line, index) => {
+    if (!isSung(line)) return
+    wordsOf(line.text).forEach((word, k) => {
+      newWords.push(word)
+      lineOf.push(index)
+      placeInLine.push(k)
+    })
+  })
+  const n = newWords.length
+  const m = oldWords.length
+  if (n === 0 || m === 0) return null
+
+  // Longest run of words the two have in common, in order.
+  const width = m + 1
+  const table = new Uint16Array((n + 1) * width)
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      table[i * width + j] =
+        newWords[i] === oldWords[j]
+          ? table[(i + 1) * width + j + 1]! + 1
+          : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!)
+    }
+  }
+  if (table[0]! / n < REALIGN_MIN_MATCH) return null
+
+  // Each line starts where its first matched word was sung, stepped back by
+  // the words before it in the line.
+  const starts = new Map<number, number>()
+  let i = 0
+  let j = 0
+  while (i < n && j < m) {
+    if (newWords[i] === oldWords[j]) {
+      const line = lineOf[i]!
+      if (!starts.has(line)) {
+        starts.set(line, oldTimes[Math.max(0, j - placeInLine[i]!)]!)
+      }
+      i++
+      j++
+    } else if (table[(i + 1) * width + j]! >= table[i * width + j + 1]!) {
+      i++
+    } else {
+      j++
+    }
+  }
+
+  // Lines with no word in common: spaced evenly between their neighbours.
+  const sung = lines.flatMap((line, index) => (isSung(line) ? [index] : []))
+  const times = sung.map((index) => starts.get(index))
+  for (let k = 0; k < times.length; k++) {
+    if (times[k] !== undefined) continue
+    let end = k
+    while (end < times.length && times[end] === undefined) end++
+    const before = k > 0 ? times[k - 1]! : undefined
+    const after = end < times.length ? times[end]! : undefined
+    const gap = end - k + 1
+    for (let x = k; x < end; x++) {
+      const step = x - k + 1
+      times[x] =
+        before !== undefined && after !== undefined
+          ? before + ((after - before) * step) / gap
+          : before !== undefined
+            ? before + 2 * step
+            : Math.max(0, after! - 2 * (end - x))
+    }
+    k = end - 1
+  }
+
+  const pauses = previous.flatMap((line) =>
+    !isSung(line) && line.t !== null ? [line.t] : []
+  )
+  const round = (t: number) => Math.round(t * 100) / 100
+  let last = 0
+  let s = 0
+  return lines.map((line) => {
+    if (isSung(line)) {
+      // Never backwards, and inside what the database accepts.
+      last = Math.min(
+        LYRICS_LIMITS.maxSeconds,
+        Math.max(last, round(times[s++]!))
+      )
+      return { t: last, text: line.text }
+    }
+    const next = times[s]
+    const at = pauses.findIndex(
+      (t) => t >= last && (next === undefined || t <= next)
+    )
+    if (at === -1) return { t: null, text: "" }
+    last = pauses.splice(at, 1)[0]!
+    return { t: last, text: "" }
+  })
+}
+
+/**
+ * Typed or pasted text as lines, keeping the times of `previous` if given.
+ * With `realign` (for text that started as an automatic transcription), lines
+ * that were joined, split or added keep their sync too: see realignMarks.
+ */
 export function textToLines(
   text: string,
-  previous?: LyricLine[]
+  previous?: LyricLine[],
+  options?: { realign?: boolean }
 ): LyricLine[] {
   const lines: LyricLine[] = []
   for (const raw of text.split(/\r\n?|\n/)) {
@@ -108,7 +251,20 @@ export function textToLines(
   }
   const closed = lines.at(-1)?.text === ""
   if (closed) lines.pop()
-  return previous ? keepMarks(lines, previous, closed) : lines
+  if (!previous) return lines
+  const kept = keepMarks(lines, previous, closed)
+  if (!options?.realign || kept.every((line) => !isSung(line) || line.t !== null)) {
+    return kept
+  }
+  // The blank typed after the last line stands for an instrumental there.
+  const realigned = realignMarks(
+    closed ? [...lines, { t: null, text: "" }] : lines,
+    previous
+  )
+  if (!realigned) return kept
+  return realigned.at(-1)?.text === "" && realigned.at(-1)?.t === null
+    ? realigned.slice(0, -1)
+    : realigned
 }
 
 export function linesToText(lines: LyricLine[]): string {

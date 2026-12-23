@@ -1,4 +1,4 @@
-import { Guitar, Maximize2 } from "lucide-react"
+import { Guitar, Maximize2, TriangleAlert } from "lucide-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -6,6 +6,8 @@ import { lyricsSurfaceStyle } from "./lyrics-surface"
 
 interface LyricsCardProps {
   lyrics: string
+  /** An automatic transcription nobody corrected yet: shown with a warning. */
+  uncorrected?: boolean
   /** Cover colour as "r g b" (see useArtworkTint); maroon when null. */
   tint: string | null
   onExpand: () => void
@@ -21,6 +23,7 @@ interface LyricsCardProps {
  */
 export function LyricsCard({
   lyrics,
+  uncorrected = false,
   tint,
   onExpand,
   onChords,
@@ -54,12 +57,25 @@ export function LyricsCard({
             type="button"
             onClick={onExpand}
             aria-label="Abrir letra completa"
+            data-tour-id="player-lyrics"
             className="flex size-9 items-center justify-center rounded-full bg-black/20 transition-[background-color,transform] duration-150 hover:bg-black/30 active:scale-[0.94]"
           >
             <Maximize2 className="size-4" />
           </button>
         </div>
       </div>
+      {uncorrected ? (
+        <p
+          role="note"
+          className="mt-3 flex items-start gap-2 rounded-lg bg-black/25 px-3 py-2 text-xs leading-snug"
+        >
+          <TriangleAlert aria-hidden className="mt-px size-4 shrink-0" />
+          <span>
+            <strong className="font-semibold">Letra por corrigir.</strong> Foi
+            ouvida por um modelo no meu computador e deve ter palavras erradas.
+          </span>
+        </p>
+      ) : null}
       <button
         type="button"
         onClick={onExpand}

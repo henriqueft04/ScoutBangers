@@ -25,6 +25,7 @@ export const saveApprovedChords = layer.save
 export const deleteApprovedChords = layer.remove
 export const fetchPendingChords = layer.fetchPending
 export const approveChords = layer.approve
+export const amendChords = layer.amend
 export const rejectChords = layer.reject
 
 /** Sends a suggestion for an admin to approve. */

@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 
 import { BottomNav } from "./bottom-nav"
 import { DesktopSidebar } from "./desktop-sidebar"
-import { FriendsRail } from "./friends-rail"
+import { FriendsRail, type RailTab } from "./friends-rail"
 import { Header } from "./header"
 import { KeyboardShortcuts } from "./keyboard-shortcuts"
 import { NewSongsBanner } from "@/components/library/new-songs-banner"
@@ -12,10 +12,16 @@ import { InstallPrompt } from "@/components/onboarding/install-prompt"
 import { PrivacyPrompt } from "@/components/onboarding/privacy-prompt"
 import { FullscreenPlayer } from "@/components/player/fullscreen-player"
 import { Toaster } from "@/components/common/toaster"
+import { QueuePanel } from "@/components/player/queue-panel"
+import { BottomSheet } from "@/components/player/bottom-sheet"
+import { AnimatePresence } from "framer-motion"
 import { LyricsPanel } from "@/components/player/lyrics-panel"
 import { PlayerBar } from "@/components/player/player-bar"
+import { useBackToClose } from "@/hooks/useBackToClose"
 import { useMediaSession } from "@/hooks/useMediaSession"
 import { usePlayTracking } from "@/hooks/usePlayTracking"
+import { useTour } from "@/hooks/useTour"
+import { supabaseConfigured } from "@/lib/supabase"
 
 interface AppShellProps {
   children: ReactNode
@@ -37,12 +43,12 @@ export function AppShell({ children }: AppShellProps) {
 
 
   const [fullscreen, setFullscreen] = React.useState(false)
-  const [initialPanel, setInitialPanel] = React.useState<
-    "queue" | "lyrics" | null
-  >(null)
+  const [initialPanel, setInitialPanel] = React.useState<"lyrics" | null>(null)
   // Desktop-only: when set, the center column shows this panel inline
   // (Spotify-style) instead of routing through the fullscreen sheet.
   const [desktopPanel, setDesktopPanel] = React.useState<"lyrics" | null>(null)
+  // The queue opens as a sheet over whatever page is showing.
+  const [queueOpen, setQueueOpen] = React.useState(false)
 
   const isDesktop = React.useCallback(
     () =>
@@ -51,14 +57,34 @@ export function AppShell({ children }: AppShellProps) {
     []
   )
 
+  // Where the right rail shows (xl+), "full screen" is its "A tocar" tab:
+  // the same cover, lyrics and queue without covering the page. The tour
+  // still walks through the real full-screen player.
+  const [railTab, setRailTab] = React.useState<RailTab>("users")
+  const { activeTourId } = useTour()
   const open = React.useCallback(() => {
+    const railShows =
+      supabaseConfigured && window.matchMedia("(min-width: 1280px)").matches
+    if (railShows && activeTourId === null) {
+      setRailTab((tab) => (tab === "playing" ? "users" : "playing"))
+      return
+    }
     setInitialPanel(null)
     setFullscreen(true)
-  }, [])
-  const openQueue = React.useCallback(() => {
-    setInitialPanel("queue")
-    setFullscreen(true)
-  }, [])
+  }, [activeTourId])
+  const openQueue = React.useCallback(() => setQueueOpen((v) => !v), [])
+  const closeQueue = React.useCallback(() => setQueueOpen(false), [])
+
+  // Escape and the back button close the queue sheet.
+  useBackToClose(queueOpen, "queueSheet", closeQueue)
+  React.useEffect(() => {
+    if (!queueOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setQueueOpen(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [queueOpen])
   const openLyrics = React.useCallback(() => {
     if (isDesktop()) {
       setDesktopPanel("lyrics")
@@ -108,7 +134,12 @@ export function AppShell({ children }: AppShellProps) {
             </>
           )}
         </div>
-        <FriendsRail />
+        <FriendsRail
+          tab={railTab}
+          onTabChange={setRailTab}
+          onOpenLyrics={openLyrics}
+          onOpenQueue={openQueue}
+        />
       </div>
       <div className="sticky inset-x-0 bottom-0 z-20" inert={fullscreen}>
         <PlayerBar
@@ -118,6 +149,19 @@ export function AppShell({ children }: AppShellProps) {
         />
         <BottomNav />
       </div>
+      <AnimatePresence>
+        {queueOpen ? (
+          <BottomSheet
+            key="queue"
+            open
+            onClose={closeQueue}
+            ariaLabel="Fila"
+            overlayClassName="fixed z-50"
+          >
+            <QueuePanel onClose={closeQueue} />
+          </BottomSheet>
+        ) : null}
+      </AnimatePresence>
       <FullscreenPlayer
         open={fullscreen}
         onClose={close}

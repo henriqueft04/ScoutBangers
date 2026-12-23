@@ -41,5 +41,8 @@ export function usePendingList<T extends { id: string }>(
     }
   }
 
-  return { items, error, busyId, decide }
+  /** Loads the list again, e.g. after a suggestion was corrected. */
+  const refresh = React.useCallback(() => setReload((n) => n + 1), [])
+
+  return { items, error, busyId, decide, refresh }
 }

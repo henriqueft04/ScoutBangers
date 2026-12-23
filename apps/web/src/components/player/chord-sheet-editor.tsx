@@ -39,6 +39,8 @@ export function ChordSheetEditor({
   isAdmin,
   onClose,
   onSent,
+  onSave,
+  saveLabel,
 }: {
   songId: string
   /** The approved lyric. */
@@ -51,10 +53,17 @@ export function ChordSheetEditor({
   onClose: () => void
   /** The draft is already cleared. */
   onSent: () => void
+  /**
+   * Saves the chords here instead (an admin correcting a suggestion). Then
+   * nothing is kept on the device and there is no deleting.
+   */
+  onSave?: (layer: ChordEntry[]) => Promise<void>
+  saveLabel?: string
 }) {
+  const drafts = !onSave
   // A draft written against an older lyric still loads: its changed lines show as not matching.
   const [sheet, setSheet] = React.useState(
-    () => loadChordDraft(songId) ?? layerToSheet(layer, lines)
+    () => (drafts ? loadChordDraft(songId) : null) ?? layerToSheet(layer, lines)
   )
   const [error, setError] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
@@ -72,7 +81,7 @@ export function ChordSheetEditor({
 
   const keep = (next: string) => {
     setSheet(next)
-    saveChordDraft(songId, next)
+    if (drafts) saveChordDraft(songId, next)
   }
 
   const send = async () => {
@@ -80,8 +89,11 @@ export function ChordSheetEditor({
     setBusy(true)
     setError(null)
     try {
-      await (isAdmin ? saveApprovedChords : submitChords)(songId, parsed.layer)
-      clearChordDraft(songId)
+      if (onSave) await onSave(parsed.layer)
+      else {
+        await (isAdmin ? saveApprovedChords : submitChords)(songId, parsed.layer)
+        clearChordDraft(songId)
+      }
       onSent()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível enviar.")
@@ -178,7 +190,7 @@ export function ChordSheetEditor({
         <Button type="button" variant="ghost" onClick={onClose}>
           Cancelar
         </Button>
-        {isAdmin && layer ? (
+        {isAdmin && layer && drafts ? (
           <Button
             type="button"
             variant="ghost"
@@ -194,7 +206,7 @@ export function ChordSheetEditor({
           disabled={busy || !valid}
           onClick={() => void send()}
         >
-          {isAdmin ? "Guardar" : "Enviar para aprovação"}
+          {saveLabel ?? (isAdmin ? "Guardar" : "Enviar para aprovação")}
         </Button>
       </div>
       <ConfirmDialog

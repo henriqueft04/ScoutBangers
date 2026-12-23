@@ -3,7 +3,12 @@ import * as React from "react"
 import { useSongs } from "@/hooks/useSongs"
 import { audioEngine, isIOS, type FadeHandle } from "@/lib/audio-engine"
 import { evictSong } from "@/lib/audio-cache"
-import { peekResolvedSrc, streamUrl } from "@/lib/audio-url"
+import { peekResolvedSrc, playbackUrl, streamUrl } from "@/lib/audio-url"
+import {
+  markInstrumentalBroken,
+  setInstrumentalSongs,
+  subscribeInstrumental,
+} from "@/lib/instrumental"
 import { playbackCursorIndex } from "@/lib/playback-cursor"
 import { reportPlaybackDuration } from "@/lib/playback-duration"
 import { rememberSearch } from "@/lib/search-history"
@@ -204,9 +209,10 @@ function activeSongIdFrom(state: {
     : null
 }
 
-/** Set of song ids whose audio body we've already kicked into the
- *  browser's HTTP cache. Module scope so it survives re-renders. */
-const warmedSongIds = new Set<string>()
+/** URLs whose audio body we've already kicked into the browser's HTTP
+ *  cache. By URL, not song: a song and its instrumental are two files.
+ *  Module scope so it survives re-renders. */
+const warmedUrls = new Set<string>()
 
 /**
  * Fire-and-forget GETs for the next N upcoming songs in the playback
@@ -234,13 +240,13 @@ function warmHttpCacheForUpcoming(
     i < state.playbackList.length && warmed < count;
     i++
   ) {
-    const id = state.playbackList[i]!
-    if (warmedSongIds.has(id)) {
+    const url = playbackUrl(state.playbackList[i]!)
+    if (warmedUrls.has(url)) {
       warmed++
       continue
     }
-    warmedSongIds.add(id)
-    void fetch(streamUrl(id)).catch(() => undefined)
+    warmedUrls.add(url)
+    void fetch(url).catch(() => undefined)
     warmed++
   }
 }
@@ -325,6 +331,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   /** True while we're swapping the audio.src — causes a transient pause
    *  event we want to ignore so the OS lock-screen UI doesn't flicker. */
   const switchingSrcRef = React.useRef(false)
+  // True while the instrumental switch swaps a deck's file at the same
+  // moment: the new file reports position 0 (and no length) until the
+  // seek back lands, which the progress bar must not show.
+  const holdProgressRef = React.useRef(false)
   /**
    * iOS-only: song id we already advanced PAST via the interval-driven
    * preempt. Used so that (a) the preempt doesn't fire twice for the
@@ -364,10 +374,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         storedVolume.volume >= 0 &&
         storedVolume.volume <= 1
       ) {
+        // A phone has no mute button (player-bar.tsx): a mute saved
+        // before it went away would leave no way to turn the sound back on.
+        const phone = window.matchMedia("(max-width: 767px)").matches
         next = {
           ...next,
           volume: storedVolume.volume,
-          muted: Boolean(storedVolume.muted),
+          muted: Boolean(storedVolume.muted) && !phone,
         }
       }
       return next
@@ -403,8 +416,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     for (const ref of [deckARef, deckBRef]) {
       const audio = ref.current
       if (audio) {
-        audioEngine.setVolume(audio, stored.muted ? 0 : stored.volume)
-        audio.muted = stored.muted
+        // A mute is volume 0, never the element's own `muted`: that one
+        // nothing turns back off once the engine runs.
+        audioEngine.setVolume(audio, stateRef.current.muted ? 0 : stored.volume)
       }
     }
   }, [])
@@ -534,6 +548,60 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       fadesRef.current[deck] = handle
     },
     []
+  )
+
+  // ---- Instrumental mode -----------------------------------------------
+
+  // Which songs have a version without the voices, for peekResolvedSrc.
+  React.useEffect(() => {
+    setInstrumentalSongs(
+      state.songs.filter((song) => song.instrumental).map((song) => song.id)
+    )
+  }, [state.songs])
+
+  // The mode was switched, or an instrumental failed to load: swap the
+  // song that's loaded to the right version, at the same moment. Every
+  // later pick follows the mode by itself through peekResolvedSrc.
+  React.useEffect(
+    () =>
+      subscribeInstrumental(() => {
+        const s = stateRef.current
+        const song = s.currentIndex !== null ? s.songs[s.currentIndex] : undefined
+        const active = getDeck(activeDeckRef.current)
+        // The next song may sit preloaded on the idle deck in the other
+        // version: forgetting it makes the progress tick load it again.
+        prefetchedIdRef.current = null
+        if (!song || !active || !active.src) return
+        const src = peekResolvedSrc(song.id)
+        if (active.src === src) return
+        const position = active.currentTime
+        switchingSrcRef.current = true
+        holdProgressRef.current = true
+        let fallback = 0
+        const release = () => {
+          holdProgressRef.current = false
+          window.clearTimeout(fallback)
+          active.removeEventListener("seeked", release)
+        }
+        active.addEventListener("seeked", release)
+        // A seek that never lands (a failed load) mustn't freeze the bar.
+        fallback = window.setTimeout(release, 4000)
+        active.src = src
+        seekWhenReady(active, position)
+        if (!s.isPlaying) {
+          switchingSrcRef.current = false
+          return
+        }
+        void playWithRetry(active)
+          .catch((err: unknown) => {
+            debugWarn("[player] play after instrumental swap rejected", err)
+            dispatch({ type: "SET_PLAYING", isPlaying: false })
+          })
+          .finally(() => {
+            switchingSrcRef.current = false
+          })
+      }),
+    [getDeck, seekWhenReady]
   )
 
   // ---- Compute next/prev (queue navigation) ----------------------------
@@ -968,7 +1036,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       }
       const handleTime = () => {
-        if (!isActive()) return
+        if (!isActive() || holdProgressRef.current) return
         dispatch({ type: "TIME", position: audio.currentTime })
 
         // Prefer the duration parsed from the file's own tags (TLEN /
@@ -1041,7 +1109,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       }
       const handleDuration = () => {
-        if (isActive()) {
+        if (isActive() && !holdProgressRef.current) {
           const s = stateRef.current
           const duration = canonicalDuration(audio, activeSongIdFrom(s))
           dispatch({
@@ -1064,6 +1132,18 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const activeSong = s.currentIndex !== null ? s.songs[s.currentIndex] : undefined
         const songId = activeSong?.id ?? null
         const songName = activeSong?.title ?? null
+
+        // The instrumental didn't load (not uploaded yet, or the network
+        // dropped it): go back to the song itself, where it was. Marking
+        // it broken makes the instrumental subscriber below do the swap.
+        if (songId && audio.currentSrc.includes("/instrumental/")) {
+          debugWarn("[player] instrumental failed — playing the song", {
+            songId,
+            code: err?.code,
+          })
+          markInstrumentalBroken(songId)
+          return
+        }
 
         // A song that plays fine streamed but fails once downloaded means
         // the LOCAL cached copy is bad — most commonly it was cached with

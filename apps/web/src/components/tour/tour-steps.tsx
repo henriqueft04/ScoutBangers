@@ -222,8 +222,10 @@ function closeTogglableTourButton(selector: string): void {
   }
 }
 
+/** The panel's own close button: the "Letra" button that opened it is
+ *  there only for songs without the lyrics card. */
 function closeLyricsPanel(): void {
-  closeTogglableTourButton('[data-tour-id="player-lyrics"]')
+  clickTourButton('[data-tour-id="lyrics-close"]')
 }
 
 function closeQueuePanel(): void {
