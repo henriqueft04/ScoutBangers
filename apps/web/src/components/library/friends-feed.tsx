@@ -193,16 +193,16 @@ function FeedRow({ entry, song, onPlay }: FeedRowProps) {
         )}
       </Link>
       <div className="pointer-events-none relative min-w-0 flex-1">
-        <p className="text-foreground truncate text-sm">
+        <p className="text-foreground flex text-sm">
           <Link
             to={`/u/${entry.userId}`}
-            className="pointer-events-auto font-semibold hover:underline"
+            className="pointer-events-auto min-w-0 truncate font-semibold hover:underline"
           >
             {entry.displayName}
           </Link>
           {live ? (
             // "Listening now": a dot and the word, not colour alone.
-            <span className="text-foreground font-medium">
+            <span className="text-foreground shrink-0 font-medium whitespace-pre">
               {" · "}
               <span
                 aria-hidden
@@ -211,7 +211,8 @@ function FeedRow({ entry, song, onPlay }: FeedRowProps) {
               agora
             </span>
           ) : (
-            <span className="text-muted-foreground">
+            // Only the name gives way: the time is always read whole.
+            <span className="text-muted-foreground shrink-0 whitespace-pre">
               {" "}
               · {relativeTime(entry.playedAt)}
             </span>

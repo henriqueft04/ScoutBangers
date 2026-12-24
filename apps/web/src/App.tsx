@@ -1,5 +1,11 @@
 import * as React from "react"
-import { BrowserRouter, Route, Routes } from "react-router-dom"
+import {
+  BrowserRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigationType,
+} from "react-router-dom"
 
 import { AppShell } from "@/components/layout/app-shell"
 import { AuthProvider } from "@/components/auth/auth-provider"
@@ -189,6 +195,22 @@ if (typeof window !== "undefined") {
 }
 
 /**
+ * A new page opens at its top. Back and forward are left to the browser,
+ * which returns to where the page was. In a layout effect so a page that
+ * scrolls to one of its sections as it opens still has the last word.
+ */
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  const navigationType = useNavigationType()
+  React.useLayoutEffect(() => {
+    if (navigationType !== "POP") window.scrollTo(0, 0)
+    // Only on a change of page: tabs and filters in the query stay put.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname])
+  return null
+}
+
+/**
  * Routes:
  *   /                    → home (top 10)
  *   /music               → library / catalog
@@ -202,6 +224,7 @@ if (typeof window !== "undefined") {
 export function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <AuthProvider>
         <PlayerProvider>
           <JamProvider>

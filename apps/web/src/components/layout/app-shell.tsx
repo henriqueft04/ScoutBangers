@@ -134,7 +134,7 @@ export function AppShell({ children }: AppShellProps) {
             <>
               <Header />
               <NewSongsBanner />
-              <main className="flex-1 pb-2">{children}</main>
+              <main className="flex-1 pb-2 lg:pb-28">{children}</main>
             </>
           )}
         </div>
@@ -145,7 +145,9 @@ export function AppShell({ children }: AppShellProps) {
           onOpenQueue={openQueue}
         />
       </div>
-      <div className="sticky inset-x-0 bottom-0 z-20" inert={fullscreen}>
+      {/* Fixed at lg+: in flow, its height would push the full-height side
+          rails up at the end of the page. */}
+      <div className="sticky inset-x-0 bottom-0 z-20 lg:fixed" inert={fullscreen}>
         <PlayerBar
           onExpand={open}
           onOpenQueue={openQueue}
