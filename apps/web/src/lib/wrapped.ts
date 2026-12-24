@@ -437,6 +437,8 @@ function buildAppYear(
 
 const numberFmt = new Intl.NumberFormat("pt-PT")
 export const formatNumber = (n: number) => numberFmt.format(Math.round(n))
+export const formatPlays = (n: number) =>
+  `${formatNumber(n)} ${n === 1 ? "reprodução" : "reproduções"}`
 
 export const MONTHS = [
   "janeiro", "fevereiro", "março", "abril", "maio", "junho",

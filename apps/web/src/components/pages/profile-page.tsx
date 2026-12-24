@@ -228,7 +228,7 @@ export function ProfilePage() {
         nucleo={profile?.nucleo ?? null}
         agrupamentoNumero={profile?.agrupamento_numero ?? null}
         agrupamentoNome={profile?.agrupamento_nome ?? null}
-        subtitle={`Inscreveu-se a ${joined}`}
+        subtitle={`Inscreveu-se em ${joined}`}
         column
         editable={{
           onAvatarPick: handleAvatarPick,

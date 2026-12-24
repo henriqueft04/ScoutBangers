@@ -477,7 +477,11 @@ export function AdminPage() {
               <Check className="size-8 text-muted-foreground" />
             </div>
             <h3 className="text-lg font-semibold">Tudo limpo!</h3>
-            <p className="text-sm text-muted-foreground">Não há submissões pendentes de momento.</p>
+            <p className="text-sm text-muted-foreground">
+              {tab === "rejected"
+                ? "Nenhuma submissão dos últimos 7 dias foi rejeitada."
+                : "Não há submissões pendentes de momento."}
+            </p>
           </div>
         ) : (
           <div className="grid gap-4">

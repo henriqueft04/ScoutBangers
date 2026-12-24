@@ -378,7 +378,7 @@ export const MAIN_TOUR: TourStep[] = [
     id: "welcome",
     target: null,
     title: "Bem-vindo ao ScoutBangers",
-    body: "Vou mostrar-te os essenciais em menos de um minuto para não estares perdido, era mesmo importante veres isto, mas podes bazar daqui a qualquer momento.",
+    body: "Vou mostrar-te os essenciais para não estares perdido, era mesmo importante veres isto, mas podes bazar daqui a qualquer momento.",
   },
   {
     id: "nav-home",
@@ -429,7 +429,7 @@ export const MAIN_TOUR: TourStep[] = [
     id: "nav-music",
     target: '[data-tour-id="nav-music"]',
     title: "Biblioteca",
-    body: "Todo a Cancioneiro num só sítio. Pesquisa, descarrega para ouvir offline e cria playlists.",
+    body: "Todo o Cancioneiro num só sítio. Pesquisa, descarrega para ouvir offline e cria playlists.",
     side: "auto",
   },
   {

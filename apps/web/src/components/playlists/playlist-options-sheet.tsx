@@ -283,7 +283,7 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
             icon={<Trash2 className="size-6" />}
             onClick={run(props.onDelete)}
           >
-            Eliminar playlist
+            Apagar playlist
           </MenuItem>
         ) : null}
       </div>
