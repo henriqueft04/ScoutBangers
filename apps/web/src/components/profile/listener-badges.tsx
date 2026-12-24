@@ -5,6 +5,7 @@ import { Loader2, Medal, Trophy, X, Music } from "lucide-react"
 import { cn } from "@workspace/ui/lib/utils"
 
 import type { BadgeCounts } from "@/hooks/useUserBadges"
+import { playsWord } from "@/lib/format"
 import { supabase } from "@/lib/supabase"
 import { useDialogFocus } from "@/hooks/useDialogFocus"
 
@@ -291,7 +292,7 @@ function BadgeWeeksModal({ userId, tier, onClose }: BadgeWeeksModalProps) {
                       {week.play_count}
                     </span>
                     <span className="text-muted-foreground text-xs">
-                      {week.play_count === 1 ? "reprodução" : "reproduções"}
+                      {playsWord(week.play_count)}
                     </span>
                   </span>
                 </li>

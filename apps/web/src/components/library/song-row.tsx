@@ -7,7 +7,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { usePlayer } from "@/hooks/usePlayer"
 import { useTrackVisuals } from "@/hooks/useTrackVisuals"
 import { displayArtist, displayTitle } from "@/lib/song-display"
-import { formatCount } from "@/lib/format"
+import { formatCount, playsWord } from "@/lib/format"
 import { toast } from "@/lib/toast"
 import type { Song } from "@/lib/types"
 
@@ -266,9 +266,7 @@ export function SongRow({
             if (!showArtist && !showCount) return null
             const countLabel =
               showCount
-                ? `${formatCount(playCount!)} ${
-                    playCount === 1 ? "reprodução" : "reproduções"
-                  }`
+                ? `${formatCount(playCount!)} ${playsWord(playCount!)}`
                 : null
             return (
               // Plain text — not a link. Stops accidental taps on the
@@ -294,7 +292,7 @@ export function SongRow({
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label="Adicionar à fila"
+          aria-label={`Adicionar ${title} à fila`}
           onClick={(event) => {
             event.stopPropagation()
             queueAdd(song.id)
@@ -304,7 +302,7 @@ export function SongRow({
         >
           <ListPlus className="size-4" />
         </Button>
-        <FavoriteButton songId={song.id} size="sm" />
+        <FavoriteButton songId={song.id} songTitle={title} size="sm" />
       </div>
     </div>
   )

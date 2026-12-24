@@ -9,7 +9,7 @@ import { SongArtwork } from "@/components/library/song-artwork"
 import { SongRow } from "@/components/library/song-row"
 import { usePlayer } from "@/hooks/usePlayer"
 import { useTrackVisuals } from "@/hooks/useTrackVisuals"
-import { formatCount } from "@/lib/format"
+import { formatCount, playsWord } from "@/lib/format"
 import { displayArtist, displayTitle } from "@/lib/song-display"
 import { toast } from "@/lib/toast"
 import type { Song } from "@/lib/types"
@@ -30,7 +30,7 @@ interface TopShowcaseProps {
 
 function plays(count: number | undefined): string | null {
   if (count === undefined) return null
-  return `${formatCount(count)} ${count === 1 ? "reprodução" : "reproduções"}`
+  return `${formatCount(count)} ${playsWord(count)}`
 }
 
 /** The big cover: the full picture, since a thumbnail would blur at this size. */
@@ -119,12 +119,12 @@ function Featured({
             )}
             {playing ? "Pausar" : "Ouvir"}
           </Button>
-          <FavoriteButton songId={song.id} size="md" />
+          <FavoriteButton songId={song.id} songTitle={title} size="md" />
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Adicionar à fila"
+            aria-label={`Adicionar ${title} à fila`}
             onClick={() => {
               queueAdd(song.id)
               toast("Adicionada à fila", title)

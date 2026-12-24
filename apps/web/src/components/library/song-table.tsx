@@ -155,7 +155,7 @@ function Row({
           >
             <ListPlus className="size-4" />
           </Button>
-          <FavoriteButton songId={song.id} size="sm" />
+          <FavoriteButton songId={song.id} songTitle={title} size="sm" />
         </div>
       </td>
     </tr>

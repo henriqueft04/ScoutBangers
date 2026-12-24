@@ -12,7 +12,7 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 import type { DailyRow } from "@/hooks/useStats"
-import { formatCount, formatCompact } from "@/lib/format"
+import { formatCount, playsWord, formatCompact } from "@/lib/format"
 
 interface ActivityChartProps {
   rows: DailyRow[] | null
@@ -55,7 +55,8 @@ export function ActivityChart({ rows, loading, className }: ActivityChartProps) 
     return (
       <div
         className={cn(
-          "bg-muted h-56 animate-pulse rounded-lg",
+          // The chart plus its padding and border.
+          "bg-muted h-[15.625rem] animate-pulse rounded-lg",
           className
         )}
       />
@@ -66,7 +67,7 @@ export function ActivityChart({ rows, loading, className }: ActivityChartProps) 
     return (
       <div
         className={cn(
-          "border-border bg-card text-muted-foreground flex h-56 items-center justify-center rounded-lg border text-sm",
+          "border-border bg-card text-muted-foreground flex h-[15.625rem] items-center justify-center rounded-lg border text-sm",
           className
         )}
       >
@@ -147,7 +148,7 @@ function ActivityTooltip({ active, payload }: ActivityTooltipProps) {
       </p>
       <p className="text-foreground text-sm tabular-nums">
         {formatCount(point.count)}
-        <span className="text-muted-foreground ml-1 text-xs">reproduções</span>
+        <span className="text-muted-foreground ml-1 text-xs">{playsWord(point.count)}</span>
       </p>
     </div>
   )

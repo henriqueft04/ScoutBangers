@@ -3,6 +3,7 @@ import { Compass, Flame, Sunrise, Sunset, Tent, type LucideIcon } from "lucide-r
 import type { Profile } from "@/hooks/auth-context"
 
 import { UserError } from "./api-error"
+import { formatCount, playsWord } from "./format"
 import { displayArtist, displayTitle } from "./song-display"
 import { addedAt } from "./sort"
 import { getCached, setCached } from "./storage"
@@ -436,10 +437,8 @@ function buildAppYear(
 
 // ===== formatting =======================================================
 
-const numberFmt = new Intl.NumberFormat("pt-PT")
-export const formatNumber = (n: number) => numberFmt.format(Math.round(n))
-export const formatPlays = (n: number) =>
-  `${formatNumber(n)} ${n === 1 ? "reprodução" : "reproduções"}`
+export const formatNumber = formatCount
+export const formatPlays = (n: number) => `${formatCount(n)} ${playsWord(n)}`
 
 export const MONTHS = [
   "janeiro", "fevereiro", "março", "abril", "maio", "junho",
