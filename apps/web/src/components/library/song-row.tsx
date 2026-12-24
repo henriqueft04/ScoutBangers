@@ -98,6 +98,8 @@ export function SongRow({
   const onPointerDown = (event: React.PointerEvent) => {
     // Only the primary pointer (not a right-click etc.).
     if (event.pointerType === "mouse" && event.button !== 0) return
+    // Nor a drag inside "Guardar em", which bubbles here through its portal.
+    if (!event.currentTarget.contains(event.target as Node)) return
     startXRef.current = event.clientX
     startYRef.current = event.clientY
     swipingRef.current = false

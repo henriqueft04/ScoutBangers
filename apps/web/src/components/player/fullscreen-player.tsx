@@ -418,6 +418,9 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
   const wheelGesture = React.useRef({ total: 0, last: 0, armed: false })
   const handleWheel = React.useCallback(
     (event: React.WheelEvent) => {
+      // A sheet opened from here bubbles its wheel up the React tree.
+      const target = event.target as HTMLElement
+      if (target.closest("[role='dialog']") !== event.currentTarget) return
       const g = wheelGesture.current
       if (event.timeStamp - g.last > WHEEL_GESTURE_GAP_MS) {
         g.total = 0
