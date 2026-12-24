@@ -46,6 +46,10 @@ export function ProfileEditSection() {
   )
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const [selectError, setSelectError] = React.useState<{
+    field: "regiao" | "nucleo"
+    message: string
+  } | null>(null)
   const [savedAt, setSavedAt] = React.useState<number | null>(null)
 
   React.useEffect(() => {
@@ -61,18 +65,28 @@ export function ProfileEditSection() {
 
   const onRegiaoChange = (next: string) => {
     setRegiao(next)
-    if (!regiaoHasNucleos(next)) setNucleo("")
+    // A núcleo belongs to its região: Coimbra and Porto each have their own
+    // "Centro Norte".
+    setNucleo("")
+    setSelectError((current) =>
+      current?.field === "nucleo" && regiaoHasNucleos(next) ? current : null
+    )
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!supabase || !user) return
     setError(null)
+    setSelectError(null)
+    const failSelect = (field: "regiao" | "nucleo", message: string) => {
+      setSelectError({ field, message })
+      document.getElementById(`profile-${field}`)?.focus()
+    }
 
     const name = displayName.trim()
     if (!name) return setError("Nome obrigatório.")
-    if (!regiao) return setError("Escolhe uma região.")
-    if (hasNucleos && !nucleo) return setError("Escolhe um núcleo.")
+    if (!regiao) return failSelect("regiao", "Escolhe uma região.")
+    if (hasNucleos && !nucleo) return failSelect("nucleo", "Escolhe um núcleo.")
     if (!agrupamentoNum) return setError("Número do agrupamento.")
     if (!agrupamentoNome.trim()) return setError("Nome do agrupamento.")
 
@@ -159,8 +173,14 @@ export function ProfileEditSection() {
             />
           </Field>
 
-          <Field label="Região">
+          <Field
+            label="Região"
+            errorId="profile-regiao-error"
+            error={selectError?.field === "regiao" ? selectError.message : null}
+          >
             <FancySelect
+              id="profile-regiao"
+              invalid={selectError?.field === "regiao"}
               value={regiao}
               onValueChange={onRegiaoChange}
               placeholder="Escolhe a tua região…"
@@ -169,10 +189,19 @@ export function ProfileEditSection() {
           </Field>
 
           {hasNucleos ? (
-            <Field label="Núcleo">
+            <Field
+              label="Núcleo"
+              errorId="profile-nucleo-error"
+              error={selectError?.field === "nucleo" ? selectError.message : null}
+            >
               <FancySelect
+                id="profile-nucleo"
+                invalid={selectError?.field === "nucleo"}
                 value={nucleo}
-                onValueChange={setNucleo}
+                onValueChange={(next) => {
+                  setNucleo(next)
+                  setSelectError(null)
+                }}
                 placeholder="Escolhe o teu núcleo…"
                 options={nucleos.map((n) => ({ value: n, label: n }))}
               />
@@ -237,20 +266,32 @@ export function ProfileEditSection() {
 interface FieldProps {
   label: string
   children: React.ReactNode
+  error?: string | null
+  errorId?: string
 }
 
-function Field({ label, children }: FieldProps) {
+function Field({ label, children, error, errorId }: FieldProps) {
   return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-muted-foreground text-xs font-medium">
-        {label}
-      </span>
-      {children}
-    </label>
+    <div className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-1.5">
+        <span className="text-muted-foreground text-xs font-medium">
+          {label}
+        </span>
+        {children}
+      </label>
+      {/* Outside the label, or it would be read as part of the name. */}
+      {error ? (
+        <p id={errorId} className="text-destructive text-xs" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
   )
 }
 
 interface FancySelectProps {
+  id: string
+  invalid: boolean
   value: string
   onValueChange: (value: string) => void
   placeholder: string
@@ -262,10 +303,20 @@ interface FancySelectProps {
  * the native <select> so the open panel matches the rest of the app
  * (dark surface, app colors, smooth transitions) instead of the OS UI.
  */
-function FancySelect({ value, onValueChange, placeholder, options }: FancySelectProps) {
+function FancySelect({
+  id,
+  invalid,
+  value,
+  onValueChange,
+  placeholder,
+  options,
+}: FancySelectProps) {
   return (
-    <RSelect.Root value={value || undefined} onValueChange={onValueChange}>
+    <RSelect.Root value={value} onValueChange={onValueChange}>
       <RSelect.Trigger
+        id={id}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? `${id}-error` : undefined}
         className={cn(
           "border-input bg-background text-foreground",
           "flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border px-3 text-sm shadow-xs",
