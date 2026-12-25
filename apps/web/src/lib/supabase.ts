@@ -26,3 +26,14 @@ export const supabase: SupabaseClient<Database> | null =
     : null
 
 export const supabaseConfigured = supabase !== null
+
+/**
+ * Whether requests go out as the signed-in user. When the session couldn't
+ * be refreshed they go out as a visitor, whose empty answers say nothing
+ * about what the user has.
+ */
+export async function hasLiveSession(): Promise<boolean> {
+  if (!supabase) return false
+  const { data } = await supabase.auth.getSession()
+  return data.session !== null
+}

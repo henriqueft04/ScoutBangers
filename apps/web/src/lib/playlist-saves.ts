@@ -1,5 +1,5 @@
 import { removeCached } from "./storage"
-import { supabase } from "./supabase"
+import { hasLiveSession, supabase } from "./supabase"
 
 export const savedPlaylistsCacheKey = (userId: string) =>
   `scoutbangers:saved-playlists:${userId}`
@@ -88,7 +88,7 @@ export async function playlistSaveCount(
 export async function listSavedPlaylists(
   userId: string
 ): Promise<SavedPlaylistSummary[] | null> {
-  if (!supabase) return null
+  if (!supabase || !(await hasLiveSession())) return null
   const { data, error } = await supabase.rpc("saved_playlists_for_user", {
     uid: userId,
   })

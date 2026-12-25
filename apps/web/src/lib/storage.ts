@@ -9,8 +9,8 @@ export function getCached<T>(key: string): T | null {
     const raw = window.localStorage.getItem(key)
     if (!raw) return null
     const parsed = JSON.parse(raw) as { value: T; expiresAt: number }
+    // Expired entries stay: `getStaleCached` serves them when offline.
     if (typeof parsed.expiresAt !== "number" || parsed.expiresAt < Date.now()) {
-      window.localStorage.removeItem(key)
       return null
     }
     return parsed.value
@@ -41,9 +41,54 @@ export function setCached<T>(key: string, value: T, ttlMs: number): void {
   if (typeof window === "undefined") return
   try {
     const payload = JSON.stringify({ value, expiresAt: Date.now() + ttlMs })
-    window.localStorage.setItem(key, payload)
+    if (tryWrite(key, payload)) return
+    // Full: the entries kept as offline fallback make room, oldest first.
+    const expired = entries()
+      .filter((entry) => entry.expiresAt < Date.now())
+      .sort((a, b) => a.expiresAt - b.expiresAt)
+    for (const entry of expired) {
+      window.localStorage.removeItem(entry.key)
+      if (tryWrite(key, payload)) return
+    }
   } catch {
-    /* quota exceeded or storage disabled — fail silently */
+    /* storage disabled, or a value that can't be stored — fail silently */
+  }
+}
+
+function tryWrite(key: string, payload: string): boolean {
+  try {
+    window.localStorage.setItem(key, payload)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** What `setCached` has stored. */
+function entries(): { key: string; expiresAt: number }[] {
+  return Object.keys(window.localStorage).flatMap((key) => {
+    if (!key.startsWith("scoutbangers:")) return []
+    try {
+      const { expiresAt } = JSON.parse(window.localStorage.getItem(key)!)
+      return typeof expiresAt === "number" ? [{ key, expiresAt }] : []
+    } catch {
+      return []
+    }
+  })
+}
+
+/**
+ * Forget every cached playlist and who takes part in it: they belong to the
+ * account, and the next one to sign in on this device isn't to see them.
+ */
+export function clearPlaylistCaches(): void {
+  if (typeof window === "undefined") return
+  try {
+    for (const { key } of entries()) {
+      if (/^scoutbangers:(saved-)?playlist/.test(key)) removeCached(key)
+    }
+  } catch {
+    /* storage disabled — nothing to remove */
   }
 }
 
