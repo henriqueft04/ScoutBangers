@@ -106,7 +106,8 @@ async function authenticate(
   if (!token) return json({ error: "Não autenticado" }, 401)
   const result = await verifyJwt(token, env)
   if (!result.ok) {
-    return json({ error: `Token inválido: ${result.reason}` }, 401)
+    console.warn("[avatar] token refused:", result.reason)
+    return json({ error: "Sessão expirada. Volta a iniciar sessão." }, 401)
   }
   return { userId: result.sub }
 }

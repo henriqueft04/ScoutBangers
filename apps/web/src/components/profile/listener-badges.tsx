@@ -208,12 +208,12 @@ interface BadgeWeeksModalProps {
 
 function BadgeWeeksModal({ userId, tier, onClose }: BadgeWeeksModalProps) {
   const [weeks, setWeeks] = React.useState<WeekRow[] | null>(null)
+  const [failed, setFailed] = React.useState(false)
 
   React.useEffect(() => {
-    if (!tier || !supabase) {
-      setWeeks(null)
-      return
-    }
+    setWeeks(null)
+    setFailed(false)
+    if (!tier || !supabase) return
     let cancelled = false
     void (async () => {
       const { data, error } = await supabase!.rpc("get_user_badge_weeks", {
@@ -221,7 +221,8 @@ function BadgeWeeksModal({ userId, tier, onClose }: BadgeWeeksModalProps) {
         rank_in: tier.rank,
       })
       if (cancelled) return
-      setWeeks(error || !data ? [] : data)
+      if (error || !data) setFailed(true)
+      else setWeeks(data)
     })()
     return () => {
       cancelled = true
@@ -274,7 +275,11 @@ function BadgeWeeksModal({ userId, tier, onClose }: BadgeWeeksModalProps) {
         </header>
 
         <div className="overflow-y-auto px-6 pb-6">
-          {weeks === null ? (
+          {failed ? (
+            <p role="alert" className="text-destructive py-4 text-center text-sm">
+              Não foi possível carregar as semanas. Tenta outra vez daqui a pouco.
+            </p>
+          ) : weeks === null ? (
             <Loader2 className="text-muted-foreground mx-auto my-6 size-5 animate-spin" />
           ) : weeks.length === 0 ? (
             <p className="text-muted-foreground py-4 text-center text-sm">

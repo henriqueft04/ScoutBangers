@@ -1,4 +1,4 @@
-import { apiErrorMessage } from "./api-error"
+import { apiError, UserError } from "./api-error"
 import { getAccessToken } from "./auth-token"
 import { normalizeText } from "./normalize"
 import { supabase } from "./supabase"
@@ -37,14 +37,14 @@ export async function suggestArtistBanner(
   artistName: string,
   image: Blob
 ): Promise<void> {
-  if (!supabase) throw new Error("Sessão indisponível.")
+  if (!supabase) throw new UserError("Sessão indisponível.")
   const { data: id, error } = await supabase.rpc("submit_artist_banner", {
     artist_name: artistName,
   })
   if (error || !id) {
     const reason = error?.message ?? ""
     console.warn("[artist-banners] submit failed:", error ?? "no id returned")
-    throw new Error(
+    throw new UserError(
       reason.includes("waiting")
         ? "Já tens 3 sugestões à espera de aprovação."
         : reason.includes("today")
@@ -63,7 +63,7 @@ export async function suggestArtistBanner(
       body: image,
     }
   )
-  if (!response.ok) throw new Error(await apiErrorMessage(response))
+  if (!response.ok) throw await apiError(response)
 }
 
 export interface PendingBanner {
@@ -78,7 +78,7 @@ async function adminFetch(path: string, init?: RequestInit): Promise<Response> {
     ...init,
     headers: { Authorization: `Bearer ${await getAccessToken()}` },
   })
-  if (!response.ok) throw new Error(await apiErrorMessage(response))
+  if (!response.ok) throw await apiError(response)
   return response
 }
 

@@ -5,6 +5,7 @@ import { refreshStaleDownloads } from "@/lib/audio-cache"
 import { preResolveAudioSrcs } from "@/lib/audio-url"
 import { getCached, getStaleCached, setCached } from "@/lib/storage"
 import type { Song } from "@/lib/types"
+import { friendlyError } from "@/lib/api-error"
 
 const CACHE_KEY = "scoutbangers:songs"
 const CACHE_TTL_MS = 5 * 60 * 1000
@@ -71,19 +72,16 @@ export function useSongs(): UseSongsResult {
       })
       .catch((error: unknown) => {
         if (cancelled) return
+        const message = friendlyError(
+          error,
+          "Não foi possível carregar as músicas."
+        )
         setState((prev) => ({
           songs: prev.songs,
           loading: false,
           // If we have cached songs, hide the error — the list is still
           // usable. Only surface an error when we have nothing to show.
-          error:
-            prev.songs.length > 0
-              ? null
-              : !navigator.onLine
-                ? "Sem ligação à internet."
-                : error instanceof Error
-                  ? error.message
-                  : "Erro desconhecido",
+          error: prev.songs.length > 0 ? null : message,
         }))
       })
     return () => {

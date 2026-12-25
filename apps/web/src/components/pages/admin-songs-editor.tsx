@@ -9,6 +9,7 @@ import { usePlayer } from "@/hooks/usePlayer"
 import type { EditableTags } from "@/lib/id3-rewrite"
 import { loadSong, saveSong, type LoadedSong } from "@/lib/song-editor"
 import type { Song } from "@/lib/types"
+import { friendlyError } from "@/lib/api-error"
 
 const FIELDS: Array<{ key: keyof EditableTags; label: string }> = [
   { key: "title", label: "Título" },
@@ -147,7 +148,7 @@ function SongEditDialog({ song, onClose, onSaved }: SongEditDialogProps) {
         }
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Erro ao carregar.")
+        if (!cancelled) setError(friendlyError(e, "Erro ao carregar."))
       })
     return () => {
       cancelled = true
@@ -179,7 +180,7 @@ function SongEditDialog({ song, onClose, onSaved }: SongEditDialogProps) {
       await saveSong(song.id, loaded, tags, cover ?? undefined)
       onSaved()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Erro ao guardar.")
+      setError(friendlyError(e, "Erro ao guardar."))
       setSaving(false)
     }
   }

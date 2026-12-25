@@ -424,7 +424,7 @@ export function PlaylistDetailPage() {
       .from("playlists")
       .update({ cover_url: url })
       .eq("id", playlist.id)
-    if (coverError) throw new Error(coverError.message)
+    if (coverError) throw coverError
     setSongIds({ ...playlist, cover_url: url })
   }
 
@@ -438,7 +438,7 @@ export function PlaylistDetailPage() {
       await persistCover(url)
     } catch (err) {
       setCoverError(
-        err instanceof Error ? err.message : "Não foi possível guardar a capa."
+        friendlyError(err, "Não foi possível guardar a capa.")
       )
     } finally {
       setCoverBusy(false)
@@ -453,7 +453,7 @@ export function PlaylistDetailPage() {
       await deletePlaylistCover(playlist.id).catch(() => undefined)
     } catch (err) {
       setCoverError(
-        err instanceof Error ? err.message : "Não foi possível remover a capa."
+        friendlyError(err, "Não foi possível remover a capa.")
       )
     } finally {
       setCoverBusy(false)

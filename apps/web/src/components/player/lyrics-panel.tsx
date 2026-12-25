@@ -60,6 +60,7 @@ import {
 
 import { InstrumentalSwitch } from "./instrumental-button"
 import { lyricsSurfaceStyle } from "./lyrics-surface"
+import { friendlyError } from "@/lib/api-error"
 
 interface LyricsPanelProps {
   onClose?: () => void
@@ -776,8 +777,8 @@ export function LyricsPanel({
           setConfirmingDelete(null)
           if (!id) return
           setDeleteError(null)
-          void deleteApprovedLyrics(id).catch((e: Error) =>
-            setDeleteError(e.message)
+          void deleteApprovedLyrics(id).catch((e: unknown) =>
+            setDeleteError(friendlyError(e, "Não foi possível apagar a letra."))
           )
         }}
       />

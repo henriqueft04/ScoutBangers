@@ -32,6 +32,7 @@ import {
 import { formatJoinDate } from "@/lib/format-date"
 import { supabase, supabaseConfigured } from "@/lib/supabase"
 import { PageTitle } from "@/components/common/page-title"
+import { friendlyError } from "@/lib/api-error"
 
 export function ProfilePage() {
   const { user, profile, loading: authLoading, refreshProfile } =
@@ -113,11 +114,11 @@ export function ProfilePage() {
         .from("profiles")
         .update(patch)
         .eq("id", user.id)
-      if (dbError) throw new Error(dbError.message)
+      if (dbError) throw dbError
       await refreshProfile()
     } catch (err) {
       setImageError(
-        err instanceof Error ? err.message : "Falhou o carregamento da imagem."
+        friendlyError(err, "Falhou o carregamento da imagem.")
       )
     } finally {
       setBusy(false)

@@ -21,7 +21,10 @@ export async function requireAdmin(
   if (!token) return { ok: false, status: 401, error: "Não autenticado" }
 
   const jwt = await verifyJwt(token, env)
-  if (!jwt.ok) return { ok: false, status: 401, error: `Token inválido: ${jwt.reason}` }
+  if (!jwt.ok) {
+    console.warn("[admin] token refused:", jwt.reason)
+    return { ok: false, status: 401, error: "Sessão expirada. Volta a iniciar sessão." }
+  }
 
   const res = await fetch(
     `${env.VITE_SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(jwt.sub)}&select=is_admin`,

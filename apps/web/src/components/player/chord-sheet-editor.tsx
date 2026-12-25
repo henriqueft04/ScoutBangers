@@ -21,6 +21,7 @@ import {
   submitChords,
 } from "@/lib/song-chords"
 import type { LyricLine } from "@/lib/synced-lyrics"
+import { friendlyError } from "@/lib/api-error"
 
 const SKIPPED_REASON = {
   "no-lyric": "Só acordes, sem letra por baixo",
@@ -96,7 +97,7 @@ export function ChordSheetEditor({
       }
       onSent()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível enviar.")
+      setError(friendlyError(e, "Não foi possível enviar."))
       setBusy(false)
     }
   }
@@ -109,7 +110,7 @@ export function ChordSheetEditor({
       clearChordDraft(songId)
       onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível apagar.")
+      setError(friendlyError(e, "Não foi possível apagar."))
       setBusy(false)
     }
   }

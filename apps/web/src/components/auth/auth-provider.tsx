@@ -9,6 +9,7 @@ import {
 import { clearPlaylistCaches, removeCached } from "@/lib/storage"
 import { readStoredSession } from "@/lib/stored-session"
 import { authStorageKey, supabase } from "@/lib/supabase"
+import { authErrorMessage } from "@/lib/auth-errors"
 
 /**
  * Wraps the app so any descendant can read auth state via {@link useAuth}.
@@ -90,10 +91,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = React.useCallback(async () => {
     if (!supabase) throw new Error("Supabase não está configurado")
-    await supabase.auth.signInWithOAuth({
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: window.location.origin },
     })
+    if (error) throw error
   }, [])
 
   // Settles when the last sign-out is over: it ends by deleting whatever
@@ -105,7 +107,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!supabase) return { error: "Supabase não está configurado" }
       await signingOut.current
       const { error } = await supabase.auth.signInWithPassword({ email, password })
-      return { error: error?.message ?? null }
+      return {
+        error: error
+          ? authErrorMessage(error, "Não foi possível iniciar sessão. Tenta outra vez.")
+          : null,
+      }
     },
     []
   )
@@ -119,7 +125,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         password,
         options: { data: displayName ? { name: displayName } : undefined },
       })
-      return { error: error?.message ?? null }
+      return {
+        error: error
+          ? authErrorMessage(error, "Não foi possível criar a conta. Tenta outra vez.")
+          : null,
+      }
     },
     []
   )

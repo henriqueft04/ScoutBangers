@@ -6,6 +6,7 @@ import { Button } from "@workspace/ui/components/button"
 import { useAuth } from "@/hooks/useAuth"
 import { supabaseConfigured } from "@/lib/supabase"
 import { ModalSheet } from "@/components/common/modal-sheet"
+import { friendlyError } from "@/lib/api-error"
 
 interface SignInDialogProps {
   open: boolean
@@ -62,7 +63,7 @@ export function SignInDialog({ open, onClose }: SignInDialogProps) {
     try {
       await signInWithGoogle()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Falha ao iniciar sessão com a Google")
+      setError(friendlyError(e, "Falha ao iniciar sessão com a Google"))
     }
     setBusy(false)
   }

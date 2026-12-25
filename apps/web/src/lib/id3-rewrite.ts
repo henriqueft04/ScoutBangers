@@ -1,5 +1,6 @@
 import { ID3Writer } from "browser-id3-writer"
 import { parseBuffer } from "music-metadata"
+import { UserError } from "./api-error"
 
 export interface EditableTags {
   title: string
@@ -177,6 +178,6 @@ export async function toJpegCover(
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/jpeg", 0.9)
   )
-  if (!blob) throw new Error("Não foi possível processar a imagem.")
+  if (!blob) throw new UserError("Não foi possível processar a imagem.")
   return { data: await blob.arrayBuffer(), mimeType: "image/jpeg" }
 }

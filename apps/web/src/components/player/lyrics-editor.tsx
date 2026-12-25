@@ -26,6 +26,7 @@ import {
   unmarkLast,
   type LyricLine,
 } from "@/lib/synced-lyrics"
+import { friendlyError } from "@/lib/api-error"
 
 /** Where to restart listening so the next line can be marked. */
 const resumeAt = (lines: LyricLine[]) =>
@@ -134,7 +135,7 @@ export function LyricsEditor({
       clearDraft(songId)
       onSent()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível enviar.")
+      setError(friendlyError(e, "Não foi possível enviar."))
       setBusy(false)
     }
   }

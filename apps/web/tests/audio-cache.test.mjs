@@ -129,3 +129,13 @@ test("each downloaded song is read once, one at a time, however many ask", async
   assert.equal((await inspectCache(versions)).cachedIds.size, 0)
   assert.equal(peekResolvedSrc("a"), "https://audio.scoutbangers.com/a")
 })
+
+test("a full device is named as the reason a download failed", async () => {
+  const { put } = cache
+  cache.put = async () => {
+    throw new DOMException("full", "QuotaExceededError")
+  }
+  globalThis.fetch = async () => new Response("bytes")
+  await assert.rejects(downloadSong("other", "m"), { message: /espaço livre/ })
+  cache.put = put
+})

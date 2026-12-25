@@ -104,7 +104,7 @@ export async function verifyJwt(
       const match =
         jwks.find((k) => (k as { kid?: string }).kid === header.kid) ?? jwks[0]
       if (!match)
-        return { ok: false, reason: `no JWKS key for kid=${header.kid}` }
+        return { ok: false, reason: `no JWKS key for kid=${JSON.stringify(header.kid)}` }
       const algParams =
         header.alg === "RS256"
           ? { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }
@@ -127,7 +127,7 @@ export async function verifyJwt(
         data
       )
     } else {
-      return { ok: false, reason: `unsupported alg ${header.alg}` }
+      return { ok: false, reason: `unsupported alg ${JSON.stringify(header.alg)}` }
     }
   } catch (err) {
     return {

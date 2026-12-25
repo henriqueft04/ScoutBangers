@@ -25,10 +25,10 @@ function json(body: unknown, status = 200): Response {
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request, env, params } = context
   const submissionId = params.id as string
-  if (!submissionId) return json({ error: "Missing ID" }, 400)
+  if (!submissionId) return json({ error: "Falta o identificador da submissão." }, 400)
 
   const token = bearerToken(request)
-  if (!token) return json({ error: "Unauthorized" }, 401)
+  if (!token) return json({ error: "Não autenticado" }, 401)
   
   const supabaseUrl = env.VITE_SUPABASE_URL
   const anonKey = env.VITE_SUPABASE_ANON_KEY
@@ -42,7 +42,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     }
 
     const jwt = await verifyJwt(token, env)
-    if (!jwt.ok) return json({ error: "Invalid token" }, 401)
+    if (!jwt.ok) return json({ error: "Sessão expirada. Volta a iniciar sessão." }, 401)
 
     const getSubReq = await fetch(`${supabaseUrl}/rest/v1/song_submissions?id=eq.${submissionId}&status=in.(pending,rejected)`, {
       method: "PATCH",
@@ -54,16 +54,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       },
       body: JSON.stringify({ status: "processing" })
     })
-    if (!getSubReq.ok) return json({ error: "Failed to fetch or claim submission" }, 500)
+    if (!getSubReq.ok) return json({ error: "Não foi possível abrir a submissão." }, 500)
     const submissions = await getSubReq.json() as any[]
-    if (!submissions || submissions.length === 0) return json({ error: "Submission not found, unauthorized, or already being processed" }, 404)
+    if (!submissions || submissions.length === 0) return json({ error: "Submissão não encontrada, já a ser processada, ou sem permissões." }, 404)
     
     const sub = submissions[0]
 
     const mp3Req = await fetch(`${supabaseUrl}/storage/v1/object/authenticated/submissions/${sub.audio_path}`, {
       headers: { "Authorization": `Bearer ${token}` }
     })
-    if (!mp3Req.ok) return json({ error: "Failed to download MP3" }, 500)
+    if (!mp3Req.ok) return json({ error: "Não foi possível ler o áudio da submissão." }, 500)
     const mp3Buffer = await mp3Req.arrayBuffer()
 
     let coverBuffer: ArrayBuffer | null = null
@@ -172,7 +172,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         genre: finalGenre
       })
     })
-    if (!updateReq.ok) return json({ error: "Failed to update submission status" }, 500)
+    if (!updateReq.ok) return json({ error: "A música foi enviada, mas o estado da submissão não ficou guardado." }, 500)
 
     await fetch(`${supabaseUrl}/storage/v1/object/submissions/remove`, {
       method: "POST",
@@ -207,6 +207,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }).catch(() => {})
     }
 
-    return json({ error: err instanceof Error ? err.message : "Failed to approve submission" }, 500)
+    return json({ error: "Não foi possível aprovar a submissão." }, 500)
   }
 }

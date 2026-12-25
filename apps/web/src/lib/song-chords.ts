@@ -4,6 +4,7 @@ import { LYRICS_ERRORS } from "./lyrics-errors"
 import { createSongLayer, type Pending } from "./song-layer"
 import { forgetApprovedLyrics } from "./song-lyrics"
 import { supabase } from "./supabase"
+import { UserError } from "./api-error"
 
 /** Why the database refused, in words: the chord reasons on top of the lyric ones they share. */
 const ERRORS = { ...LYRICS_ERRORS, ...CHORD_ERRORS }
@@ -33,7 +34,7 @@ export async function submitChords(
   songId: string,
   chords: ChordEntry[]
 ): Promise<void> {
-  if (!supabase) throw new Error("Sessão indisponível.")
+  if (!supabase) throw new UserError("Sessão indisponível.")
   const { error } = await supabase.rpc("submit_song_chords", {
     p_song_id: songId,
     p_chords: chords,
@@ -45,7 +46,7 @@ export async function submitChords(
     forgetApprovedLyrics(songId)
     forgetApprovedChords(songId)
   }
-  throw new Error(
+  throw new UserError(
     ERRORS[error.message] ??
       "Não foi possível enviar. O rascunho ficou guardado."
   )

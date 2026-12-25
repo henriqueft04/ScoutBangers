@@ -8,6 +8,7 @@ import {
   requestPersistence,
 } from "@/lib/audio-cache"
 import type { Song } from "@/lib/types"
+import { friendlyError } from "@/lib/api-error"
 
 export interface OfflineDownloadProgress {
   /** Index in `targets` currently downloading (0-based). */
@@ -154,7 +155,7 @@ export function useOfflineDownload(songs: Song[]): UseOfflineDownloadResult {
         })
       } catch (err) {
         setError(
-          `Falhou em "${song.title}": ${err instanceof Error ? err.message : String(err)}`
+          `Falhou em "${song.title}": ${friendlyError(err, "a transferência não chegou ao fim. Tenta outra vez.")}`
         )
         cancelledRef.current = true
         break

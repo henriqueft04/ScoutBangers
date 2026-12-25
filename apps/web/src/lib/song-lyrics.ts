@@ -2,6 +2,7 @@ import { LYRICS_ERRORS, OVERTAKEN } from "./lyrics-errors"
 import { createSongLayer, type Pending } from "./song-layer"
 import { supabase } from "./supabase"
 import { lyricsKind, type LyricLine } from "./synced-lyrics"
+import { UserError } from "./api-error"
 
 const layer = createSongLayer<LyricLine[], "lines">({
   name: "lyrics",
@@ -31,7 +32,7 @@ export async function submitLyrics(
   songId: string,
   lines: LyricLine[]
 ): Promise<void> {
-  if (!supabase) throw new Error("Sessão indisponível.")
+  if (!supabase) throw new UserError("Sessão indisponível.")
   const { error } = await supabase.rpc("submit_song_lyrics", {
     p_song_id: songId,
     p_lines: lines,
@@ -40,7 +41,7 @@ export async function submitLyrics(
   console.warn("[lyrics] submit failed:", error)
   // Someone else's version was approved meanwhile: show it.
   if (OVERTAKEN.includes(error.message)) forgetApprovedLyrics(songId)
-  throw new Error(
+  throw new UserError(
     LYRICS_ERRORS[error.message] ??
       "Não foi possível enviar. O rascunho ficou guardado."
   )

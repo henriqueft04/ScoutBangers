@@ -12,6 +12,7 @@ import {
   suggestArtistBanner,
 } from "@/lib/artist-banners"
 import type { Song } from "@/lib/types"
+import { friendlyError } from "@/lib/api-error"
 
 interface ArtistBannerProps {
   name: string
@@ -65,9 +66,7 @@ export function ArtistBanner({ name, songs }: ArtistBannerProps) {
     } catch (reason) {
       setNotice({
         text:
-          reason instanceof Error
-            ? reason.message
-            : "Não foi possível enviar a sugestão.",
+          friendlyError(reason, "Não foi possível enviar a sugestão."),
         failed: true,
       })
     } finally {

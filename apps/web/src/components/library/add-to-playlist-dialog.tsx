@@ -76,7 +76,7 @@ export function AddToPlaylistDialog({
         .order("created_at", { ascending: true })
       if (cancelled) return
       if (listsErr) {
-        setError(listsErr.message)
+        setError(friendlyError(listsErr, "Não foi possível carregar as playlists."))
         return
       }
       const ids = (lists ?? []).map((p) => p.id)
@@ -203,7 +203,7 @@ export function AddToPlaylistDialog({
       .select("id, name")
       .single()
     if (createErr || !created) {
-      setError(createErr?.message ?? "Não foi possível criar a playlist")
+      setError(friendlyError(createErr, "Não foi possível criar a playlist."))
       setCreatingBusy(false)
       return
     }
@@ -216,7 +216,7 @@ export function AddToPlaylistDialog({
       position,
     })
     if (addErr) {
-      setError(addErr.message)
+      setError(friendlyError(addErr, "Não foi possível adicionar a música à playlist."))
       setCreatingBusy(false)
       return
     }

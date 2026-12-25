@@ -1,4 +1,5 @@
-import { supabase } from "./supabase"
+import { apiError, UserError } from "./api-error"
+import { getAccessToken } from "./auth-token"
 import {
   parseSong,
   rewriteTags,
@@ -18,31 +19,17 @@ export interface LoadedSong {
 const PREVIEW_BYTES = 3 * 1024 * 1024
 
 async function authHeader(): Promise<Record<string, string>> {
-  if (!supabase) throw new Error("Sessão indisponível.")
-  const { data } = await supabase.auth.getSession()
-  const token = data.session?.access_token
-  if (!token) throw new Error("Sessão expirada.")
-  return { Authorization: `Bearer ${token}` }
-}
-
-async function errorFrom(res: Response): Promise<Error> {
-  try {
-    const body = (await res.json()) as { error?: string }
-    if (body.error) return new Error(body.error)
-  } catch {
-    /* ignore */
-  }
-  return new Error(`Erro ${res.status}`)
+  return { Authorization: `Bearer ${await getAccessToken()}` }
 }
 
 async function fetchSongBytes(id: string, range?: string): Promise<Response> {
   const res = await fetch(`/api/song-file/${encodeURIComponent(id)}`, {
     headers: { ...(await authHeader()), ...(range ? { Range: range } : {}) },
   })
-  if (!res.ok) throw await errorFrom(res)
+  if (!res.ok) throw await apiError(res)
   // A dev server without the Pages Functions answers with the SPA's HTML.
   if (res.headers.get("Content-Type")?.includes("text/html")) {
-    throw new Error("A API não está disponível (a resposta não é áudio).")
+    throw new UserError("A API não está disponível (a resposta não é áudio).")
   }
   return res
 }
@@ -115,7 +102,7 @@ export async function saveSong(
   const full = await fetchSongBytes(id)
   const driveModified = full.headers.get("X-Drive-Modified-Time") ?? ""
   if (driveModified !== loaded.baseModifiedTime) {
-    throw new Error("A música foi alterada entretanto. Fecha e volta a abrir o editor.")
+    throw new UserError("A música foi alterada entretanto. Fecha e volta a abrir o editor.")
   }
   const bytes = await rewriteTags(await full.arrayBuffer(), edits, cover)
 
@@ -134,6 +121,6 @@ export async function saveSong(
     headers,
     body: bytes,
   })
-  if (!res.ok) throw await errorFrom(res)
+  if (!res.ok) throw await apiError(res)
   return (await res.json()) as SaveResult
 }

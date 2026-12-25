@@ -16,6 +16,7 @@ import { AdminChords } from "./admin-chords"
 import { AdminLyrics } from "./admin-lyrics"
 import { AdminSongsEditor } from "./admin-songs-editor"
 import { PageTitle } from "@/components/common/page-title"
+import { apiError, friendlyError } from "@/lib/api-error"
 
 interface Submission {
   id: string
@@ -306,15 +307,14 @@ export function AdminPage() {
       })
 
       if (!res.ok) {
-        const err = await res.json()
-        throw new Error(err.error || "Erro ao aprovar a música")
+        throw await apiError(res)
       }
 
       setSubmissions(s => s.filter(x => x.id !== id))
       setPendingCount((n) => (n === null ? n : Math.max(n - 1, 0)))
       toast("Música aprovada", "Já está disponível na app.")
     } catch (err) {
-      setFeedback({ isOpen: true, isSuccess: false, title: "Erro na Aprovação", message: err instanceof Error ? err.message : "Ocorreu um erro desconhecido." })
+      setFeedback({ isOpen: true, isSuccess: false, title: "Erro na Aprovação", message: friendlyError(err, "Tenta outra vez daqui a pouco.") })
     } finally {
       setActionLoading(null)
     }
@@ -342,14 +342,14 @@ export function AdminPage() {
       })
 
       if (!res.ok) {
-        throw new Error("Erro ao rejeitar a música")
+        throw await apiError(res)
       }
 
       setSubmissions(s => s.filter(x => x.id !== id))
       setPendingCount((n) => (n === null ? n : Math.max(n - 1, 0)))
       toast("Submissão rejeitada", "Fica nos rejeitados durante 7 dias.")
     } catch (err) {
-      setFeedback({ isOpen: true, isSuccess: false, title: "Erro na Rejeição", message: err instanceof Error ? err.message : "Ocorreu um erro desconhecido." })
+      setFeedback({ isOpen: true, isSuccess: false, title: "Erro na Rejeição", message: friendlyError(err, "Tenta outra vez daqui a pouco.") })
     } finally {
       setActionLoading(null)
     }

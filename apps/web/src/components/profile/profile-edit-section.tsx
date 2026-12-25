@@ -8,6 +8,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { useAuth } from "@/hooks/useAuth"
 import { supabase } from "@/lib/supabase"
 import { nucleosFor, REGIOES, regiaoHasNucleos } from "@/lib/scout-regions"
+import { friendlyError } from "@/lib/api-error"
 
 /**
  * Compact, collapsible editor for the user's scout identity. Shows a
@@ -103,7 +104,9 @@ export function ProfileEditSection() {
       .eq("id", user.id)
     setSaving(false)
 
-    if (updateError) return setError(updateError.message)
+    if (updateError) {
+      return setError(friendlyError(updateError, "Não foi possível guardar o perfil."))
+    }
     setSavedAt(Date.now())
     await refreshProfile()
     setOpen(false)

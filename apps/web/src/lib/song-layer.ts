@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 import { supabase } from "./supabase"
+import { UserError } from "./api-error"
 
 /** The app stays open for days and others approve meanwhile: an answer is trusted this long. */
 const CACHE_MS = 10 * 60 * 1000
@@ -50,7 +51,7 @@ export function createSongLayer<T, K extends string>(config: {
 
   // Untyped on purpose: the table and column names are the only thing that differ.
   const db = (): SupabaseClient => {
-    if (!supabase) throw new Error("Sessão indisponível.")
+    if (!supabase) throw new UserError("Sessão indisponível.")
     return supabase as unknown as SupabaseClient
   }
 
@@ -144,7 +145,7 @@ export function createSongLayer<T, K extends string>(config: {
       })
     if (error) {
       console.warn(tag, "save failed:", error)
-      throw new Error("Não foi possível guardar. O rascunho ficou guardado.")
+      throw new UserError("Não foi possível guardar. O rascunho ficou guardado.")
     }
     await changed(songId)
   }
@@ -154,7 +155,7 @@ export function createSongLayer<T, K extends string>(config: {
     const { error } = await db().from(table).delete().eq("song_id", songId)
     if (error) {
       console.warn(tag, "delete failed:", error)
-      throw new Error(config.deleteError)
+      throw new UserError(config.deleteError)
     }
     await changed(songId)
   }
@@ -192,7 +193,7 @@ export function createSongLayer<T, K extends string>(config: {
             .order("created_at", { ascending: false })
     if (error) {
       console.warn(tag, "list failed:", error)
-      throw new Error("Não foi possível carregar as sugestões.")
+      throw new UserError("Não foi possível carregar as sugestões.")
     }
     let rows = data as unknown as Row[]
     if (status === "rejected") {
@@ -243,7 +244,7 @@ export function createSongLayer<T, K extends string>(config: {
       .order("updated_at", { ascending: false })
     if (error) {
       console.warn(tag, "published list failed:", error)
-      throw new Error("Não foi possível carregar o que está publicado.")
+      throw new UserError("Não foi possível carregar o que está publicado.")
     }
     const rows = data as unknown as ({
       song_id: string
@@ -271,9 +272,9 @@ export function createSongLayer<T, K extends string>(config: {
       .select("id")
     if (error) {
       console.warn(tag, "restore failed:", error)
-      throw new Error("Não foi possível repor.")
+      throw new UserError("Não foi possível repor.")
     }
-    if (data.length === 0) throw new Error("Esta sugestão já foi reposta.")
+    if (data.length === 0) throw new UserError("Esta sugestão já foi reposta.")
   }
 
   /**
@@ -311,7 +312,7 @@ export function createSongLayer<T, K extends string>(config: {
     const { error } = await db().rpc(`approve_song_${name}`, { p_id: item.id })
     if (error) {
       console.warn(tag, "approve failed:", error)
-      throw new Error(errors[error.message] ?? "Não foi possível aprovar.")
+      throw new UserError(errors[error.message] ?? "Não foi possível aprovar.")
     }
     await changed(item.songId)
   }
@@ -331,9 +332,9 @@ export function createSongLayer<T, K extends string>(config: {
       .select("id")
     if (error) {
       console.warn(tag, "amend failed:", error)
-      throw new Error("Não foi possível guardar a correção.")
+      throw new UserError("Não foi possível guardar a correção.")
     }
-    if (data.length === 0) throw new Error(errors["Suggestion not found"])
+    if (data.length === 0) throw new UserError(errors["Suggestion not found"])
   }
   async function reject(id: string): Promise<void> {
     const { data, error } = await db()
@@ -344,9 +345,9 @@ export function createSongLayer<T, K extends string>(config: {
       .select("id")
     if (error) {
       console.warn(tag, "reject failed:", error)
-      throw new Error("Não foi possível rejeitar.")
+      throw new UserError("Não foi possível rejeitar.")
     }
-    if (data.length === 0) throw new Error(errors["Suggestion not found"])
+    if (data.length === 0) throw new UserError(errors["Suggestion not found"])
   }
 
   return {

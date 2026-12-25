@@ -53,7 +53,10 @@ async function getMeta(id: string, token: string, env: Env): Promise<DriveMeta |
     { headers: { Authorization: `Bearer ${token}` } }
   )
   if (res.status === 404) return json({ error: "Música não encontrada no Drive." }, 404)
-  if (!res.ok) return json({ error: `Drive: ${res.status}` }, 502)
+  if (!res.ok) {
+    console.error("[song-file] Drive metadata:", res.status)
+    return json({ error: "A Drive não respondeu. Tenta outra vez daqui a pouco." }, 502)
+  }
   const meta = (await res.json()) as DriveMeta
   if (!meta.parents?.includes(env.DRIVE_FOLDER_ID) || !meta.mimeType.startsWith("audio/")) {
     return json({ error: "Este ficheiro não faz parte do catálogo." }, 403)
@@ -100,7 +103,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env, params })
     return meta
   }
   if (!upstream.ok || !upstream.body) {
-    return json({ error: `Drive download: ${upstream.status}` }, 502)
+    console.error("[song-file] Drive download:", upstream.status)
+    return json({ error: "Não foi possível ler o ficheiro da Drive." }, 502)
   }
   return new Response(upstream.body, {
     status: upstream.status,
@@ -122,7 +126,7 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
 
   const id = params.id as string
   const baseModified = request.headers.get("X-Base-Modified-Time")
-  if (!baseModified) return json({ error: "Falta X-Base-Modified-Time." }, 400)
+  if (!baseModified) return json({ error: "Pedido incompleto. Fecha e volta a abrir o editor." }, 400)
 
   const rawName = request.headers.get("X-Song-Name")
   const newName = rawName ? safeName(decodeURIComponent(rawName)) : null
@@ -174,7 +178,8 @@ export const onRequestPut: PagesFunction<Env> = async ({ request, env, params })
     }
   )
   if (!upload.ok) {
-    return json({ error: `Drive upload: ${upload.status} ${await upload.text()}` }, 502)
+    console.error("[song-file] Drive upload:", upload.status, await upload.text())
+    return json({ error: "Não foi possível guardar o ficheiro na Drive." }, 502)
   }
   const saved = (await upload.json()) as { name: string; modifiedTime: string }
 
