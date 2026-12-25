@@ -22,7 +22,7 @@ type Mode = "signin" | "signup"
  * (Google redirects away so close happens implicitly when the user returns).
  */
 export function SignInDialog({ open, onClose }: SignInDialogProps) {
-  const { signInWithGoogle, signInWithEmail, signUpWithEmail } = useAuth()
+  const { user, signInWithGoogle, signInWithEmail, signUpWithEmail } = useAuth()
   const [mode, setMode] = React.useState<Mode>("signin")
   const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
@@ -31,15 +31,30 @@ export function SignInDialog({ open, onClose }: SignInDialogProps) {
   const [busy, setBusy] = React.useState(false)
   const [info, setInfo] = React.useState<string | null>(null)
 
-  React.useEffect(() => {
-    if (!open) return
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
+  // Each opening starts clean; the email stays, to save typing it again,
+  // and so does `busy`: a request may still be on its way.
+  const [wasOpen, setWasOpen] = React.useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    setPassword("")
+    setError(null)
+    setInfo(null)
+    if (open) {
+      setMode("signin")
+      setDisplayName("")
     }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [open, onClose])
+  }
 
+  // Signed in by any route, including a sign-up that needs no confirmation.
+  React.useEffect(() => {
+    if (open && user) onClose()
+  }, [open, user, onClose])
+
+  const switchMode = (next: Mode) => {
+    setMode(next)
+    setError(null)
+    setInfo(null)
+  }
 
   const handleGoogle = async () => {
     setError(null)
@@ -48,8 +63,8 @@ export function SignInDialog({ open, onClose }: SignInDialogProps) {
       await signInWithGoogle()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha ao iniciar sessão com a Google")
-      setBusy(false)
     }
+    setBusy(false)
   }
 
   const handleEmail = async (event: React.FormEvent) => {
@@ -59,26 +74,18 @@ export function SignInDialog({ open, onClose }: SignInDialogProps) {
     setBusy(true)
     if (mode === "signin") {
       const { error } = await signInWithEmail(email, password)
-      if (error) {
-        setError(error)
-        setBusy(false)
-      } else {
-        onClose()
-      }
+      if (error) setError(error)
+      else onClose()
     } else {
       const { error } = await signUpWithEmail(
         email,
         password,
         displayName || undefined
       )
-      if (error) {
-        setError(error)
-        setBusy(false)
-      } else {
-        setInfo("Verifica o teu email para confirmares a conta.")
-        setBusy(false)
-      }
+      if (error) setError(error)
+      else setInfo("Verifica o teu email para confirmares a conta.")
     }
+    setBusy(false)
   }
 
   return (
@@ -191,10 +198,10 @@ export function SignInDialog({ open, onClose }: SignInDialogProps) {
             </label>
 
             {error ? (
-              <p className="text-destructive text-xs">{error}</p>
+              <p role="alert" className="text-destructive text-xs">{error}</p>
             ) : null}
             {info ? (
-              <p className="text-muted-foreground text-xs">{info}</p>
+              <p role="status" className="text-muted-foreground text-xs">{info}</p>
             ) : null}
 
             <Button type="submit" className="w-full" disabled={busy}>
@@ -208,7 +215,7 @@ export function SignInDialog({ open, onClose }: SignInDialogProps) {
               <button
                 type="button"
                 className="text-muted-foreground hover:text-foreground"
-                onClick={() => setMode("signup")}
+                onClick={() => switchMode("signup")}
               >
                 Ainda não tens conta? <span className="underline">Cria uma</span>
               </button>
@@ -216,7 +223,7 @@ export function SignInDialog({ open, onClose }: SignInDialogProps) {
               <button
                 type="button"
                 className="text-muted-foreground hover:text-foreground"
-                onClick={() => setMode("signin")}
+                onClick={() => switchMode("signin")}
               >
                 Já tens conta?{" "}
                 <span className="underline">Inicia sessão</span>
