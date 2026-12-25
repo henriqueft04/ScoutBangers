@@ -744,7 +744,6 @@ export function PlaylistDetailPage() {
       {offlineDownloading ? (
         <OfflineDownloadProgressBar
           progress={offlineDownloading}
-          targetBytes={offlineTargetBytes}
           onCancel={cancelOfflineDownload}
         />
       ) : null}

@@ -22,6 +22,8 @@ export interface OfflineDownloadProgress {
   totalBytes: number
   /** Cumulative bytes downloaded across all songs in this run. */
   cumulativeBytes: number
+  /** Bytes of the whole run, fixed at the start: `targetBytes` shrinks as songs land. */
+  runBytes: number
 }
 
 export interface UseOfflineDownloadResult {
@@ -119,6 +121,7 @@ export function useOfflineDownload(songs: Song[]): UseOfflineDownloadResult {
       receivedBytes: 0,
       totalBytes: first.size ?? 0,
       cumulativeBytes,
+      runBytes: targetBytes,
     })
 
     for (let i = 0; i < targets.length; i++) {
@@ -133,6 +136,7 @@ export function useOfflineDownload(songs: Song[]): UseOfflineDownloadResult {
             receivedBytes: p.received,
             totalBytes: p.total || song.size || 0,
             cumulativeBytes,
+            runBytes: targetBytes,
           })
         })
         cumulativeBytes += song.size || 0
@@ -160,7 +164,7 @@ export function useOfflineDownload(songs: Song[]): UseOfflineDownloadResult {
     setDownloading(null)
     runningRef.current = false
     await refresh()
-  }, [targets, refresh])
+  }, [targets, targetBytes, refresh])
 
   const cancel = React.useCallback(() => {
     cancelledRef.current = true

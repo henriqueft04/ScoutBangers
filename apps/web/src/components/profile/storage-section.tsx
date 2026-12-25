@@ -130,7 +130,6 @@ export function StorageSection() {
       {downloading ? (
         <OfflineDownloadProgressBar
           progress={downloading}
-          targetBytes={targetBytes}
           onCancel={cancel}
         />
       ) : null}

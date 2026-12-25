@@ -3,7 +3,12 @@ import * as React from "react"
 import { useSongs } from "@/hooks/useSongs"
 import { audioEngine, isIOS, type FadeHandle } from "@/lib/audio-engine"
 import { evictSong } from "@/lib/audio-cache"
-import { peekResolvedSrc, playbackUrl, streamUrl } from "@/lib/audio-url"
+import {
+  peekResolvedSrc,
+  playbackUrl,
+  shouldStreamInstead,
+  streamUrl,
+} from "@/lib/audio-url"
 import {
   markInstrumentalBroken,
   setInstrumentalSongs,
@@ -344,14 +349,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
    * cycle between dispatching SET_INDEX and the state ref updating.
    */
   const iosPreemptedRef = React.useRef<string | null>(null)
-  /**
-   * Song ids for which we've already tried the evict-and-retry-from-
-   * network recovery (see handleError below) this session. Prevents a
-   * genuinely broken stream from looping the recovery forever — once a
-   * song is in here, a second failure falls straight through to the
-   * normal error message instead of retrying again.
-   */
-  const cacheRecoveryAttemptedRef = React.useRef<Set<string>>(new Set())
 
   const [state, dispatch] = React.useReducer(
     playerReducer,
@@ -1150,48 +1147,29 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         // a wrong Content-Type (see workers/drive-sync's resolveContentType)
         // so WebKit refuses to decode the Blob even though the exact same
         // bytes stream fine over the network. Rather than show an error
-        // and expect the user to find Settings → clear downloads, do that
-        // automatically: drop the bad cache entry and retry once from the
-        // network. Guarded per-song so a genuinely broken stream falls
-        // through to the normal error message on the second failure
-        // instead of retrying forever.
-        if (
-          songId &&
-          (err?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED ||
-            err?.code === MediaError.MEDIA_ERR_DECODE) &&
-          audio.currentSrc.startsWith("blob:") &&
-          !cacheRecoveryAttemptedRef.current.has(songId)
-        ) {
-          cacheRecoveryAttemptedRef.current.add(songId)
+        // and expect the user to find Settings → clear downloads, retry
+        // from the network, and drop the local copy only once that plays:
+        // it may be the only one the user has. A failed retry isn't a
+        // `blob:` anymore, so it falls through to the message below.
+        if (songId && shouldStreamInstead(audio.currentSrc, err?.code)) {
           debugWarn(
-            "[player] cached copy failed to decode — evicting and retrying from network",
+            "[player] cached copy failed to decode — retrying from network",
             { songId, code: err?.code }
           )
-          void evictSong(songId).then(() => {
-            // Bail if the user has since moved on to a different song.
-            const cur = stateRef.current
-            if (
-              cur.currentIndex === null ||
-              cur.songs[cur.currentIndex]?.id !== songId
-            ) {
-              return
-            }
-            switchingSrcRef.current = true
-            audio.src = streamUrl(songId)
-            try {
-              audio.currentTime = 0
-            } catch {
-              /* some browsers throw on seek before metadata loads */
-            }
-            playWithRetry(audio)
-              .catch(() => {
-                /* genuine failure — the error event this triggers falls
-                 * through to the normal message below (guard is armed) */
-              })
-              .finally(() => {
-                switchingSrcRef.current = false
-              })
-          })
+          // The query string makes the service worker miss the bad copy.
+          const networkSrc = `${streamUrl(songId)}?retry`
+          switchingSrcRef.current = true
+          audio.src = networkSrc
+          playWithRetry(audio)
+            .then(() => {
+              if (audio.currentSrc === networkSrc) void evictSong(songId)
+            })
+            .catch(() => {
+              /* genuine failure — the error event shows the message */
+            })
+            .finally(() => {
+              switchingSrcRef.current = false
+            })
           return
         }
 

@@ -20,7 +20,14 @@
  * blobs as the user scrubs around).
  */
 
-import { invalidateResolvedSrc, resolveAudioSrc, streamUrl } from "./audio-url"
+import {
+  downloadedVersion,
+  invalidateAllResolvedSrcs,
+  invalidateResolvedSrc,
+  preResolveAudioSrcs,
+  resolveAudioSrc,
+  streamUrl,
+} from "./audio-url"
 import { AUDIO_CACHE } from "./audio-cache-name"
 import { firstBytes, sniffAudioMimeType } from "./audio-format"
 import { evictTrackMetadata } from "./track-metadata"
@@ -33,7 +40,7 @@ export interface DownloadProgress {
 }
 
 export interface AudioCacheStats {
-  /** Set of song ids currently in the cache. */
+  /** Ids from the manifest that are in the cache. */
   cachedIds: Set<string>
   /** Map of stale ids → new modifiedTime so the caller can decide what to do. */
   staleIds: Map<string, string>
@@ -41,18 +48,6 @@ export interface AudioCacheStats {
 
 function streamPath(songId: string): string {
   return streamUrl(songId)
-}
-
-function songIdFromUrl(url: string): string | null {
-  try {
-    const u = new URL(url, self.location?.origin ?? "https://x")
-    // Cache keys are full R2 URLs like https://audio.scoutbangers.com/<id>.
-    // The id is the entire pathname, sans leading slash.
-    const path = u.pathname.replace(/^\//, "")
-    return path ? decodeURIComponent(path) : null
-  } catch {
-    return null
-  }
 }
 
 async function openAudioCache(): Promise<Cache | null> {
@@ -81,15 +76,15 @@ export async function downloadSong(
   if (!cache) throw new Error("API de cache indisponível")
 
   // Skip if already cached with the same modifiedTime.
-  const existing = await cache.match(streamPath(songId), {
-    ignoreVary: true,
-  })
-  if (existing) {
-    const existingMtime = existing.headers.get("X-Modified-Time") || ""
-    if (!modifiedTime || existingMtime === modifiedTime) return
+  await resolveAudioSrc(songId)
+  const existing = downloadedVersion(songId)
+  if (existing !== undefined && (!modifiedTime || existing === modifiedTime)) {
+    return
   }
 
-  const response = await fetch(streamPath(songId))
+  // The query string makes the service worker miss the copy being replaced.
+  const version = encodeURIComponent(modifiedTime ?? "")
+  const response = await fetch(`${streamPath(songId)}?v=${version}`)
   if (!response.ok || !response.body) {
     throw new Error(
       `Transferência falhou (${response.status} ${response.statusText})`
@@ -149,28 +144,20 @@ export async function downloadSong(
 }
 
 /**
- * Walk the cache, returning the set of song ids cached and (separately)
- * any whose `modifiedTime` no longer matches the supplied manifest —
- * those are stale and should be re-downloaded if the user wants a
- * fresh copy.
+ * Which songs of the supplied manifest are downloaded and (separately) any
+ * whose `modifiedTime` no longer matches it — those are stale and should be
+ * re-downloaded if the user wants a fresh copy.
  */
 export async function inspectCache(
   manifest: Map<string, string | undefined>
 ): Promise<AudioCacheStats> {
-  const cache = await openAudioCache()
+  await preResolveAudioSrcs(manifest.keys())
   const cachedIds = new Set<string>()
   const staleIds = new Map<string, string>()
-  if (!cache) return { cachedIds, staleIds }
-
-  const requests = await cache.keys()
-  for (const req of requests) {
-    const id = songIdFromUrl(req.url)
-    if (!id) continue
-    const response = await cache.match(req, { ignoreVary: true })
-    if (!response) continue
+  for (const [id, currentMtime] of manifest) {
+    const cachedMtime = downloadedVersion(id)
+    if (cachedMtime === undefined) continue
     cachedIds.add(id)
-    const cachedMtime = response.headers.get("X-Modified-Time") || ""
-    const currentMtime = manifest.get(id)
     if (currentMtime && cachedMtime && cachedMtime !== currentMtime) {
       staleIds.set(id, currentMtime)
     }
@@ -210,10 +197,8 @@ export async function refreshStaleDownloads(
       if (!entry) break
       const [songId, modifiedTime] = entry
       try {
-        // Evict first so downloadSong's "already cached with matching
-        // mtime" early-out doesn't fire (the existing entry has the
-        // *old* mtime header).
-        await evictSong(songId)
+        // Replaces the old copy only once the new one is complete, so
+        // losing the connection midway never costs the user the song.
         await downloadSong(songId, modifiedTime)
       } catch {
         /* best-effort */
@@ -229,6 +214,7 @@ export async function evictAll(): Promise<void> {
   if (typeof caches === "undefined") return
   try {
     await caches.delete(AUDIO_CACHE)
+    invalidateAllResolvedSrcs()
   } catch {
     /* ignore */
   }
