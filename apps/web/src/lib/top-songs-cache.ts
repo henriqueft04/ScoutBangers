@@ -1,3 +1,4 @@
+import { getStaleCached, setCached } from "@/lib/storage"
 import { supabase } from "@/lib/supabase"
 import {
   CHART_MAX_AGE_MS,
@@ -13,6 +14,7 @@ export interface ChartRow {
 }
 
 const cache = new Map<ChartPeriod, { rows: ChartRow[]; at: number }>()
+const storageKey = (period: ChartPeriod) => `scoutbangers:chart:${period}`
 const inflight = new Map<ChartPeriod, Promise<ChartRow[]>>()
 
 /** The database sends bigint counts as strings; always hand out numbers. */
@@ -35,6 +37,9 @@ async function requestChart(period: ChartPeriod): Promise<ChartRow[]> {
     if (response.ok) return toRows(await response.json())
     console.warn(`[top-songs] edge endpoint answered ${response.status}; asking Supabase`)
   } catch {
+    // Offline, Supabase can take most of a minute to give up (it retries the
+    // session refresh first), with the home page waiting on it.
+    if (!navigator.onLine) throw new Error("Sem ligação à internet.")
     console.warn("[top-songs] edge endpoint unreachable; asking Supabase")
   }
 
@@ -49,11 +54,15 @@ async function requestChart(period: ChartPeriod): Promise<ChartRow[]> {
 
 /**
  * The last chart fetched for `period`, however old — to show instantly while
- * a fresh one loads. Lives for the page's lifetime, so it also survives
- * leaving the home tab and coming back.
+ * a fresh one loads. Stored on the device too, so the home page still has a
+ * chart when the app is opened offline.
  */
 export function peekChart(period: ChartPeriod): ChartRow[] | undefined {
-  return cache.get(period)?.rows
+  return (
+    cache.get(period)?.rows ??
+    getStaleCached<ChartRow[]>(storageKey(period)) ??
+    undefined
+  )
 }
 
 /**
@@ -76,6 +85,7 @@ export function fetchChart(
   const request = requestChart(period)
     .then((rows) => {
       cache.set(period, { rows, at: Date.now() })
+      setCached(storageKey(period), rows, CHART_MAX_AGE_MS[period])
       return rows
     })
     .finally(() => inflight.delete(period))
