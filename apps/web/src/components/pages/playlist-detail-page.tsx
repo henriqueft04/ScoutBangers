@@ -22,6 +22,7 @@ import { SongList } from "@/components/library/song-list"
 import { AddSongsSheet } from "@/components/playlists/add-songs-sheet"
 import { CollaboratorsSheet } from "@/components/playlists/collaborators-sheet"
 import { PlaylistOptionsSheet } from "@/components/playlists/playlist-options-sheet"
+import { PlaylistReorderList } from "@/components/playlists/playlist-reorder-list"
 import {
   PlaylistPeopleSheet,
   type PlaylistPerson,
@@ -55,6 +56,7 @@ import {
   removeCollaborator,
   type Collaborator,
 } from "@/lib/playlist-collaborators"
+import { applyOrder } from "@/lib/playlist-order"
 import { FAVORITES_PLAYLIST_NAME, playlistDisplayName } from "@/lib/playlist-saves"
 import { supabase } from "@/lib/supabase"
 
@@ -357,6 +359,46 @@ export function PlaylistDetailPage() {
       }
     }
     setSongIds({ ...playlist, song_ids: [...playlist.song_ids, songId] })
+  }
+
+  // The id, not a flag: opening another playlist leaves the mode.
+  const [reorderingId, setReorderingId] = React.useState<string | null>(null)
+  const reordering =
+    canEdit && playlist?.id === reorderingId && playlistSongs.length > 1
+
+  const handleReorder = async (wanted: string[]) => {
+    if (!supabase || !playlist) return
+    // Start from what is stored now: a collaborator may have added or removed
+    // songs since the page loaded.
+    // shortcut: a song removed between this read and the write comes back;
+    // move both into one database function if that ever happens.
+    const { data, error: readError } = await supabase
+      .from("playlist_songs")
+      .select("song_id")
+      .eq("playlist_id", playlist.id)
+      .order("position")
+    const songIds = applyOrder(data?.map((row) => row.song_id) ?? [], wanted)
+    // One statement, so the order is never half saved. New songs get the time
+    // in seconds as position, so they still land after these.
+    const { error: saveError } =
+      readError || songIds.length === 0
+        ? { error: readError }
+        : await supabase.from("playlist_songs").upsert(
+            songIds.map((songId, position) => ({
+              playlist_id: playlist.id,
+              song_id: songId,
+              position,
+            }))
+          )
+    // Nothing to read means no access any more, so nothing was saved either.
+    if (saveError || songIds.length === 0) {
+      toast(friendlyError(saveError, "Não foi possível guardar a ordem."), undefined, { tone: "error" })
+      return
+    }
+    setSongIds({ ...playlist, song_ids: songIds })
+    // Covers in the list page are made from the first songs.
+    if (userId) removeCached(`scoutbangers:playlists:${userId}`)
+    setReorderingId(null)
   }
 
   const coverInputRef = React.useRef<HTMLInputElement>(null)
@@ -675,7 +717,7 @@ export function PlaylistDetailPage() {
               </div>
             </div>
 
-            {canEdit ? (
+            {canEdit && !reordering ? (
               <ChipButton
                 icon={<Plus className="size-4" />}
                 onClick={() => setAddOpen(true)}
@@ -710,6 +752,12 @@ export function PlaylistDetailPage() {
               ? "Esta playlist está vazia. Toca em Adicionar músicas para começar."
               : "Esta playlist está vazia."
           }
+        />
+      ) : reordering ? (
+        <PlaylistReorderList
+          songs={playlistSongs}
+          onSave={handleReorder}
+          onCancel={() => setReorderingId(null)}
         />
       ) : (
         <div className="flex flex-col gap-1">
@@ -770,6 +818,7 @@ export function PlaylistDetailPage() {
           offlineBytes={offlineTargetBytes}
           onShare={() => void handleCopyLink()}
           onAddSongs={() => setAddOpen(true)}
+          onReorder={() => setReorderingId(playlist.id)}
           onRename={() => {
             setDraftName(playlist.name)
             setRenaming(true)
