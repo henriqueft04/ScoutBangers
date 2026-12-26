@@ -16,6 +16,8 @@ interface EmptyStateProps {
   icon?: React.ComponentType<{ className?: string }>
   /** Call to action, rendered inside the block so it reads as one unit. */
   action?: React.ReactNode
+  /** When this is the whole page, the headline is its h1. */
+  asPage?: boolean
   className?: string
 }
 
@@ -38,9 +40,11 @@ export function EmptyState({
   message,
   icon,
   action,
+  asPage = false,
   className,
 }: EmptyStateProps) {
   const defaults = DEFAULTS[variant]
+  const Headline = asPage ? "h1" : "p"
   const Icon = icon ?? defaults.Icon
   const headline = title ?? defaults.title ?? message
   const body = title || defaults.title ? (message ?? defaults.subtitle) : undefined
@@ -62,9 +66,9 @@ export function EmptyState({
         )}
       />
       {headline ? (
-        <p className="text-foreground max-w-[32ch] text-sm font-medium text-balance">
+        <Headline className="text-foreground max-w-[32ch] text-sm font-medium text-balance">
           {headline}
-        </p>
+        </Headline>
       ) : null}
       {body ? (
         <p className="text-muted-foreground mt-1 max-w-[40ch] text-sm text-pretty">

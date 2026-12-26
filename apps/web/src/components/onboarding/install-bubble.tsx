@@ -112,11 +112,11 @@ export function InstallBubble() {
                 layout="position"
                 type="button"
                 onClick={() => void handleInstall()}
-                className="flex items-center gap-2 rounded-full py-2.5 pr-2 pl-4 text-sm font-semibold transition-transform duration-150 active:scale-[0.97]"
+                className="flex items-center gap-2 rounded-full py-2.5 pr-2 pl-4 text-sm font-semibold whitespace-nowrap transition-transform duration-150 active:scale-[0.97]"
               >
                 <Download className="size-4" />
                 Instalar a app
-                <span className="text-primary-foreground/75 text-xs font-normal">
+                <span className="text-primary-foreground/90 text-xs font-normal max-[359px]:hidden">
                   · abre do ecrã principal
                 </span>
               </motion.button>

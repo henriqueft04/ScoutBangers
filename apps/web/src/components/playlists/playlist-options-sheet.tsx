@@ -1,6 +1,7 @@
 import * as React from "react"
 import {
   ArrowDownCircle,
+  ArrowUpDown,
   Check,
   CirclePlus,
   Globe,
@@ -85,6 +86,7 @@ interface PlaylistOptionsSheetProps {
   offlineBytes: number
   onShare: () => void
   onAddSongs: () => void
+  onReorder: () => void
   onRename: () => void
   onChangeCover: () => void
   onRemoveCover: () => void
@@ -194,6 +196,14 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
             Adicionar músicas
           </MenuItem>
         ) : null}
+        {canEdit && songs.length > 1 ? (
+          <MenuItem
+            icon={<ArrowUpDown className="size-6" />}
+            onClick={run(props.onReorder)}
+          >
+            Reordenar músicas
+          </MenuItem>
+        ) : null}
         {canEdit && !isFavorites ? (
           <MenuItem
             icon={<Pencil className="size-6" />}
@@ -283,7 +293,7 @@ export function PlaylistOptionsPanel(props: PlaylistOptionsSheetProps) {
             icon={<Trash2 className="size-6" />}
             onClick={run(props.onDelete)}
           >
-            Eliminar playlist
+            Apagar playlist
           </MenuItem>
         ) : null}
       </div>

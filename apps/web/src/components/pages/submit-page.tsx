@@ -19,6 +19,12 @@ import { SignInDialog } from "@/components/auth/sign-in-dialog"
 import { ImageCropper } from "@/components/profile/image-cropper"
 import { toCoverFile } from "@/lib/cover-file"
 import { formatBytes } from "@/lib/format"
+import {
+  isMp3,
+  isValidYear,
+  MIN_YEAR,
+  uploadName,
+} from "@/lib/submission-fields"
 import { useAuth } from "@/hooks/useAuth"
 import { supabase } from "@/lib/supabase"
 import { ModalSheet } from "@/components/common/modal-sheet"
@@ -216,7 +222,7 @@ async function normalizeCover(file: File): Promise<File> {
 }
 
 type FieldErrors = Partial<
-  Record<"title" | "artist" | "audio" | "cover", string>
+  Record<"title" | "artist" | "audio" | "cover" | "year", string>
 >
 
 function FieldError({ id, message }: { id: string; message?: string }) {
@@ -260,7 +266,10 @@ export function SubmitPage() {
   const [step, setStep] = React.useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = React.useState<FieldErrors>({})
 
-  const [feedback, setFeedback] = React.useState<{isOpen: boolean, isSuccess: boolean, title: string, message: string} | null>(null)
+  const [feedback, setFeedback] = React.useState<{isSuccess: boolean, title: string, message: string} | null>(null)
+
+  // The last file picked: checking an earlier one may finish after it.
+  const pickedAudioRef = React.useRef<File | null>(null)
 
   // Files already uploaded in an earlier attempt, so "Tentar de novo"
   // after a failure doesn't send a 10 MB MP3 again. Keyed by the file
@@ -278,13 +287,19 @@ export function SubmitPage() {
     const missing: FieldErrors = {
       title: title.trim() ? undefined : "Falta o título.",
       artist: artist.trim() ? undefined : "Falta o artista.",
-      audio: audioFile ? undefined : "Escolhe o ficheiro de áudio.",
+      // Keeps the reason a picked file was refused.
+      audio: audioFile
+        ? undefined
+        : (fieldErrors.audio ?? "Escolhe o ficheiro de áudio."),
       cover: coverFile ? undefined : "Escolhe uma capa.",
+      year: isValidYear(year)
+        ? undefined
+        : `Escreve um ano entre ${MIN_YEAR} e ${new Date().getFullYear()}.`,
     }
     setFieldErrors(missing)
-    const firstInvalid = (["title", "artist", "audio", "cover"] as const).find(
-      (field) => missing[field]
-    )
+    const firstInvalid = (
+      ["audio", "cover", "title", "artist", "year"] as const
+    ).find((field) => missing[field])
     if (firstInvalid || !audioFile || !coverFile) {
       const focusId =
         firstInvalid === "audio"
@@ -292,7 +307,11 @@ export function SubmitPage() {
           : firstInvalid === "cover"
             ? "cover-pick"
             : firstInvalid
-      if (focusId) document.getElementById(focusId)?.focus()
+      const field = focusId ? document.getElementById(focusId) : null
+      // The year is in "Mais detalhes", which may be closed.
+      const details = field?.closest("details")
+      if (details) details.open = true
+      field?.focus()
       return
     }
 
@@ -302,7 +321,7 @@ export function SubmitPage() {
     // Which step failed, for the error: "a capa não foi enviada".
     let failedStep = "a música"
     try {
-      const safeName = `${artist} - ${title}`.replace(/[^a-z0-9 _-]/gi, '').trim().replace(/\s+/g, '_')
+      const safeName = uploadName(artist, title)
       const done = uploadedRef.current
 
       // 1. Upload audio (unless this file already went up)
@@ -354,12 +373,11 @@ export function SubmitPage() {
 
       uploadedRef.current = {}
       mySubmissions.refresh()
-      setFeedback({ isOpen: true, isSuccess: true, title: "Música enviada", message: "Um administrador vai ouvi-la. Vês o estado em \"As tuas submissões\", mais abaixo." })
+      setFeedback({ isSuccess: true, title: "Música enviada", message: "Um administrador vai ouvi-la. Vês o estado em \"As tuas submissões\", mais abaixo." })
     } catch (err) {
       console.error(err)
       const offline = typeof navigator !== "undefined" && !navigator.onLine
       setFeedback({
-        isOpen: true,
         isSuccess: false,
         title: `Não foi possível enviar ${failedStep}`,
         message: offline
@@ -432,12 +450,22 @@ export function SubmitPage() {
                   type="file"
                   accept=".mp3,audio/mpeg"
                   className="hidden"
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const file = e.target.files?.[0]
-                    if (file) {
-                      setAudioFile(file)
-                      setFieldErrors((errors) => ({ ...errors, audio: undefined }))
-                    }
+                    e.target.value = ""
+                    if (!file) return
+                    pickedAudioRef.current = file
+                    // Nothing to submit until the new file is checked.
+                    setAudioFile(null)
+                    const valid = await isMp3(file)
+                    if (pickedAudioRef.current !== file) return
+                    setAudioFile(valid ? file : null)
+                    setFieldErrors((errors) => ({
+                      ...errors,
+                      audio: valid
+                        ? undefined
+                        : `"${file.name}" não é um MP3. Escolhe outro ficheiro.`,
+                    }))
                   }}
                 />
                 {audioFile && (
@@ -556,9 +584,17 @@ export function SubmitPage() {
                 id="year"
                 type="number"
                 value={year}
-                onChange={(e) => setYear(e.target.value)}
+                min={MIN_YEAR}
+                max={new Date().getFullYear()}
+                onChange={(e) => {
+                  setYear(e.target.value)
+                  setFieldErrors((errors) => ({ ...errors, year: undefined }))
+                }}
                 placeholder="Ex.: 2024"
+                aria-invalid={Boolean(fieldErrors.year)}
+                aria-describedby={fieldErrors.year ? "year-error" : undefined}
               />
+              <FieldError id="year-error" message={fieldErrors.year} />
             </div>
             <div className="space-y-2">
               <label htmlFor="genre" className="text-sm font-medium">
@@ -623,7 +659,7 @@ export function SubmitPage() {
       </div>
 
       <ModalSheet
-        open={Boolean(feedback?.isOpen)}
+        open={feedback !== null}
         onClose={() => setFeedback(null)}
         ariaLabel={feedback?.title ?? "Resultado"}
         className="max-w-sm p-6"

@@ -22,6 +22,7 @@ import { SongList } from "@/components/library/song-list"
 import { AddSongsSheet } from "@/components/playlists/add-songs-sheet"
 import { CollaboratorsSheet } from "@/components/playlists/collaborators-sheet"
 import { PlaylistOptionsSheet } from "@/components/playlists/playlist-options-sheet"
+import { PlaylistReorderList } from "@/components/playlists/playlist-reorder-list"
 import {
   PlaylistPeopleSheet,
   type PlaylistPerson,
@@ -55,24 +56,23 @@ import {
   removeCollaborator,
   type Collaborator,
 } from "@/lib/playlist-collaborators"
+import { applyOrder } from "@/lib/playlist-order"
+import {
+  keepPlaylistsOffline,
+  playlistDetailCacheKey,
+  playlistsCacheKey,
+  STORED_PLAYLIST_COLUMNS,
+  toStoredPlaylist,
+  type StoredPlaylist,
+} from "@/lib/offline-playlists"
 import { FAVORITES_PLAYLIST_NAME, playlistDisplayName } from "@/lib/playlist-saves"
-import { supabase } from "@/lib/supabase"
+import { hasLiveSession, supabase } from "@/lib/supabase"
 
-interface PlaylistDetail {
-  id: string
-  name: string
-  is_public: boolean
-  cover_url: string | null
-  is_owner: boolean
-  owner_id: string
-  song_ids: string[]
-}
+/** `is_owner` is derived from the current user at read time, not a property
+ *  of the playlist itself. */
+type PlaylistDetail = StoredPlaylist & { is_owner: boolean }
 
-/** What actually gets cached — `is_owner` is derived from the current
- *  user at read time, not a property of the playlist itself. */
-type CachedPlaylistMeta = Omit<PlaylistDetail, "is_owner">
-
-function toCachedMeta(detail: PlaylistDetail): CachedPlaylistMeta {
+function toCachedMeta(detail: PlaylistDetail): StoredPlaylist {
   return {
     id: detail.id,
     name: detail.name,
@@ -84,7 +84,6 @@ function toCachedMeta(detail: PlaylistDetail): CachedPlaylistMeta {
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000
-const playlistDetailCacheKey = (id: string) => `scoutbangers:playlist:${id}`
 
 function ChipButton({
   icon,
@@ -126,8 +125,8 @@ export function PlaylistDetailPage() {
     if (!id) return
     const key = playlistDetailCacheKey(id)
     const cached =
-      getCached<CachedPlaylistMeta>(key) ??
-      getStaleCached<CachedPlaylistMeta>(key)
+      getCached<StoredPlaylist>(key) ??
+      getStaleCached<StoredPlaylist>(key)
     if (cached)
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPlaylist({
@@ -138,7 +137,8 @@ export function PlaylistDetailPage() {
   }, [id, userId])
 
   React.useEffect(() => {
-    if (!supabase || !id) return
+    // Until it's known who is asking, "no such row" proves nothing.
+    if (!supabase || !id || authLoading) return
     let cancelled = false
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true)
@@ -148,9 +148,7 @@ export function PlaylistDetailPage() {
       const query = () =>
         supabase!
           .from("playlists")
-          .select(
-            "id, name, is_public, cover_url, user_id, playlist_songs(song_id, position)"
-          )
+          .select(STORED_PLAYLIST_COLUMNS)
           .eq("id", id)
           .order("position", { referencedTable: "playlist_songs" })
           .abortSignal(AbortSignal.timeout(10000))
@@ -159,14 +157,25 @@ export function PlaylistDetailPage() {
       if (rowErr && !cancelled) ({ data: row, error: rowErr } = await query())
       if (cancelled) return
       if (rowErr || !row) {
+        const gone =
+          rowErr?.code === "PGRST116" && (!userId || (await hasLiveSession()))
+        if (cancelled) return
         setLoading(false)
+        const key = playlistDetailCacheKey(id)
+        // PGRST116: the server answered and there is no such row for this
+        // user (deleted, or made private), so the stale copy must go.
+        if (gone) {
+          removeCached(key)
+          setPlaylist(null)
+          setError("Playlist não encontrada")
+          return
+        }
         // Keep showing whatever's cached (already applied above) rather
         // than blanking the page — only surface the error when there's
         // nothing to fall back to.
-        const key = playlistDetailCacheKey(id)
         const hasFallback = Boolean(
-          getCached<CachedPlaylistMeta>(key) ??
-          getStaleCached<CachedPlaylistMeta>(key)
+          getCached<StoredPlaylist>(key) ??
+          getStaleCached<StoredPlaylist>(key)
         )
         setError(
           hasFallback
@@ -177,14 +186,7 @@ export function PlaylistDetailPage() {
         )
         return
       }
-      const cacheable: CachedPlaylistMeta = {
-        id: row.id,
-        name: row.name,
-        is_public: row.is_public,
-        cover_url: row.cover_url,
-        owner_id: row.user_id,
-        song_ids: row.playlist_songs.map((item) => item.song_id),
-      }
+      const cacheable = toStoredPlaylist(row)
       setPlaylist({ ...cacheable, is_owner: row.user_id === userId })
       setCached(playlistDetailCacheKey(id), cacheable, CACHE_TTL_MS)
       setLoading(false)
@@ -192,7 +194,7 @@ export function PlaylistDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [userId, id])
+  }, [userId, id, authLoading])
 
   // Accepted collaborators (the owner also gets pending invites). Cached per
   // playlist so a collaborator's edit buttons don't flicker in on each visit.
@@ -205,8 +207,8 @@ export function PlaylistDetailPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCollaborators(cached ?? [])
     let cancelled = false
-    void listCollaborators(id).then((rows) => {
-      if (cancelled || !rows) return
+    void listCollaborators(id).then(async (rows) => {
+      if (!rows || (userId && !(await hasLiveSession())) || cancelled) return
       setCollaborators(rows)
       setCached(key, rows, CACHE_TTL_MS)
     })
@@ -305,7 +307,8 @@ export function PlaylistDetailPage() {
   } = useOfflineDownload(playlistSongs)
   const fullyOffline = playlistSongs.length > 0 && offlineTargets.length === 0
 
-  const { count: saveCount } = usePlaylistSave(playlist?.id)
+  const playlistSave = usePlaylistSave(playlist?.id)
+  const saveCount = playlistSave.count
 
   const [addOpen, setAddOpen] = React.useState(false)
   const navigate = useNavigate()
@@ -336,13 +339,14 @@ export function PlaylistDetailPage() {
   const setSongIds = (next: PlaylistDetail) => {
     setPlaylist(next)
     setCached(playlistDetailCacheKey(next.id), toCachedMeta(next), CACHE_TTL_MS)
+    keepPlaylistsOffline()
   }
 
   const handleAdd = async (songId: string) => {
     if (!supabase || !playlist) return
     if (isFavoritesList) {
       // Goes through useFavorites so hearts elsewhere stay in sync.
-      await toggleFavorite(songId)
+      if (!(await toggleFavorite(songId))) return
     } else {
       const { error: insertError } = await supabase
         .from("playlist_songs")
@@ -359,6 +363,46 @@ export function PlaylistDetailPage() {
     setSongIds({ ...playlist, song_ids: [...playlist.song_ids, songId] })
   }
 
+  // The id, not a flag: opening another playlist leaves the mode.
+  const [reorderingId, setReorderingId] = React.useState<string | null>(null)
+  const reordering =
+    canEdit && playlist?.id === reorderingId && playlistSongs.length > 1
+
+  const handleReorder = async (wanted: string[]) => {
+    if (!supabase || !playlist) return
+    // Start from what is stored now: a collaborator may have added or removed
+    // songs since the page loaded.
+    // shortcut: a song removed between this read and the write comes back;
+    // move both into one database function if that ever happens.
+    const { data, error: readError } = await supabase
+      .from("playlist_songs")
+      .select("song_id")
+      .eq("playlist_id", playlist.id)
+      .order("position")
+    const songIds = applyOrder(data?.map((row) => row.song_id) ?? [], wanted)
+    // One statement, so the order is never half saved. New songs get the time
+    // in seconds as position, so they still land after these.
+    const { error: saveError } =
+      readError || songIds.length === 0
+        ? { error: readError }
+        : await supabase.from("playlist_songs").upsert(
+            songIds.map((songId, position) => ({
+              playlist_id: playlist.id,
+              song_id: songId,
+              position,
+            }))
+          )
+    // Nothing to read means no access any more, so nothing was saved either.
+    if (saveError || songIds.length === 0) {
+      toast(friendlyError(saveError, "Não foi possível guardar a ordem."), undefined, { tone: "error" })
+      return
+    }
+    setSongIds({ ...playlist, song_ids: songIds })
+    // Covers in the list page are made from the first songs.
+    if (userId) removeCached(playlistsCacheKey(userId))
+    setReorderingId(null)
+  }
+
   const coverInputRef = React.useRef<HTMLInputElement>(null)
   const [pendingCover, setPendingCover] = React.useState<File | null>(null)
   const [coverBusy, setCoverBusy] = React.useState(false)
@@ -370,7 +414,7 @@ export function PlaylistDetailPage() {
       .from("playlists")
       .update({ cover_url: url })
       .eq("id", playlist.id)
-    if (coverError) throw new Error(coverError.message)
+    if (coverError) throw coverError
     setSongIds({ ...playlist, cover_url: url })
   }
 
@@ -384,7 +428,7 @@ export function PlaylistDetailPage() {
       await persistCover(url)
     } catch (err) {
       setCoverError(
-        err instanceof Error ? err.message : "Não foi possível guardar a capa."
+        friendlyError(err, "Não foi possível guardar a capa.")
       )
     } finally {
       setCoverBusy(false)
@@ -399,7 +443,7 @@ export function PlaylistDetailPage() {
       await deletePlaylistCover(playlist.id).catch(() => undefined)
     } catch (err) {
       setCoverError(
-        err instanceof Error ? err.message : "Não foi possível remover a capa."
+        friendlyError(err, "Não foi possível remover a capa.")
       )
     } finally {
       setCoverBusy(false)
@@ -424,7 +468,7 @@ export function PlaylistDetailPage() {
     }
     setSongIds({ ...playlist, name })
     // The list page caches names too — drop it so it refetches.
-    if (userId) removeCached(`scoutbangers:playlists:${userId}`)
+    if (userId) removeCached(playlistsCacheKey(userId))
     setRenaming(false)
   }
 
@@ -448,14 +492,14 @@ export function PlaylistDetailPage() {
       return
     }
     removeCached(playlistDetailCacheKey(playlist.id))
-    if (userId) removeCached(`scoutbangers:playlists:${userId}`)
+    if (userId) removeCached(playlistsCacheKey(userId))
     navigate("/playlists", { replace: true })
   }
 
   const handleRemove = async (songId: string) => {
     if (!supabase || !playlist) return
     if (isFavoritesList) {
-      await toggleFavorite(songId)
+      if (!(await toggleFavorite(songId))) return
       setSongIds({
         ...playlist,
         song_ids: playlist.song_ids.filter((s) => s !== songId),
@@ -474,12 +518,10 @@ export function PlaylistDetailPage() {
       toast(friendlyError(deleteError, "Não foi possível remover a música."), undefined, { tone: "error" })
       return
     }
-    const next = {
+    setSongIds({
       ...playlist,
       song_ids: playlist.song_ids.filter((s) => s !== songId),
-    }
-    setPlaylist(next)
-    setCached(playlistDetailCacheKey(next.id), toCachedMeta(next), CACHE_TTL_MS)
+    })
   }
 
   if (authLoading) {
@@ -644,7 +686,7 @@ export function PlaylistDetailPage() {
           <>
             <div data-tour-id="playlist-actions" className="flex items-center gap-1">
               <PlaylistSaveButton
-                playlistId={playlist.id}
+                save={playlistSave}
                 ownerId={playlist.owner_id}
                 isPublic={playlist.is_public}
               />
@@ -675,7 +717,7 @@ export function PlaylistDetailPage() {
               </div>
             </div>
 
-            {canEdit ? (
+            {canEdit && !reordering ? (
               <ChipButton
                 icon={<Plus className="size-4" />}
                 onClick={() => setAddOpen(true)}
@@ -690,7 +732,6 @@ export function PlaylistDetailPage() {
       {offlineDownloading ? (
         <OfflineDownloadProgressBar
           progress={offlineDownloading}
-          targetBytes={offlineTargetBytes}
           onCancel={cancelOfflineDownload}
         />
       ) : null}
@@ -710,6 +751,12 @@ export function PlaylistDetailPage() {
               ? "Esta playlist está vazia. Toca em Adicionar músicas para começar."
               : "Esta playlist está vazia."
           }
+        />
+      ) : reordering ? (
+        <PlaylistReorderList
+          songs={playlistSongs}
+          onSave={handleReorder}
+          onCancel={() => setReorderingId(null)}
         />
       ) : (
         <div className="flex flex-col gap-1">
@@ -770,6 +817,7 @@ export function PlaylistDetailPage() {
           offlineBytes={offlineTargetBytes}
           onShare={() => void handleCopyLink()}
           onAddSongs={() => setAddOpen(true)}
+          onReorder={() => setReorderingId(playlist.id)}
           onRename={() => {
             setDraftName(playlist.name)
             setRenaming(true)
@@ -810,7 +858,7 @@ export function PlaylistDetailPage() {
           }}
           onLeft={() => {
             removeCached(playlistDetailCacheKey(playlist.id))
-            if (userId) removeCached(`scoutbangers:playlists:${userId}`)
+            if (userId) removeCached(playlistsCacheKey(userId))
             navigate("/playlists", { replace: true })
           }}
           onClose={() => setCollabOpen(false)}
@@ -905,7 +953,7 @@ export function PlaylistDetailPage() {
           }
           removeCached(playlistDetailCacheKey(playlist.id))
           removeCached(`scoutbangers:playlist-collaborators:${playlist.id}`)
-          removeCached(`scoutbangers:playlists:${userId}`)
+          removeCached(playlistsCacheKey(userId))
           navigate("/playlists", { replace: true })
         }}
       />

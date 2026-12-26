@@ -3,6 +3,7 @@ import { peekTrackMetadata } from "@/lib/track-metadata"
 import {
   formatDay,
   formatNumber,
+  formatPlays,
   minutesInWords,
   MONTHS,
   monthName,
@@ -186,7 +187,7 @@ export function buildSlides(data: Wrapped, who: Who): SlideDef[] {
           fg: C.cream,
           kicker: `O meu artista de ${year}`,
           value: topArtist.name,
-          caption: `${formatNumber(topArtist.plays)} reproduções.`,
+          caption: `${formatPlays(topArtist.plays)}.`,
           imageUrl: banner ?? coverUrl(topArtist.soundtrackId),
           imageShape: banner ? "banner" : "square",
         })

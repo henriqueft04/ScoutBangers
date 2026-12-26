@@ -32,6 +32,7 @@ import {
 import { formatJoinDate } from "@/lib/format-date"
 import { supabase, supabaseConfigured } from "@/lib/supabase"
 import { PageTitle } from "@/components/common/page-title"
+import { friendlyError } from "@/lib/api-error"
 
 export function ProfilePage() {
   const { user, profile, loading: authLoading, refreshProfile } =
@@ -113,11 +114,11 @@ export function ProfilePage() {
         .from("profiles")
         .update(patch)
         .eq("id", user.id)
-      if (dbError) throw new Error(dbError.message)
+      if (dbError) throw dbError
       await refreshProfile()
     } catch (err) {
       setImageError(
-        err instanceof Error ? err.message : "Falhou o carregamento da imagem."
+        friendlyError(err, "Falhou o carregamento da imagem.")
       )
     } finally {
       setBusy(false)
@@ -195,7 +196,7 @@ export function ProfilePage() {
         <AppPreferences />
         <Link
           to="/sobre"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 self-start text-sm"
+          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 self-start py-1 text-sm"
         >
           <Info className="size-4" />
           Sobre o ScoutBangers
@@ -228,7 +229,7 @@ export function ProfilePage() {
         nucleo={profile?.nucleo ?? null}
         agrupamentoNumero={profile?.agrupamento_numero ?? null}
         agrupamentoNome={profile?.agrupamento_nome ?? null}
-        subtitle={`Inscreveu-se a ${joined}`}
+        subtitle={`Inscreveu-se em ${joined}`}
         column
         editable={{
           onAvatarPick: handleAvatarPick,

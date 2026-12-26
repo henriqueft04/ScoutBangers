@@ -1,13 +1,22 @@
 import * as React from "react"
-import { BrowserRouter, Route, Routes } from "react-router-dom"
+import {
+  BrowserRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigationType,
+} from "react-router-dom"
 
 import { AppShell } from "@/components/layout/app-shell"
 import { AuthProvider } from "@/components/auth/auth-provider"
+import { PageBoundary } from "@/components/common/page-boundary"
 import { HomePage } from "@/components/pages/home-page"
+import { NotFoundPage } from "@/components/pages/not-found-page"
 import { ConnectProvider } from "@/components/player/connect-provider"
 import { JamProvider } from "@/components/player/jam-provider"
 import { PlayerProvider } from "@/components/player/player-provider"
 import { TourProvider } from "@/components/tour/tour-provider"
+import { pageTitle } from "@/lib/page-title"
 
 /**
  * After a deploy, the cached index.html (served by the service worker
@@ -80,10 +89,12 @@ function lazyWithReload<T extends React.ComponentType<unknown>>(
       return mod
     } catch (err) {
       const storage = safeSessionStorage()
-      if (storage?.getItem(RELOAD_KEY) === "1") {
-        // Already reloaded once and the chunk still fails — surface
-        // the error rather than loop. Caller will see the Suspense
-        // fallback / error boundary.
+      const playing = [...document.querySelectorAll("audio")].some(
+        (audio) => !audio.paused
+      )
+      if (storage?.getItem(RELOAD_KEY) === "1" || !navigator.onLine || playing) {
+        // Reloading didn't help, can't help, or would cut the music:
+        // PageBoundary says so and leaves the reload to the user.
         throw err
       }
       try {
@@ -189,6 +200,30 @@ if (typeof window !== "undefined") {
 }
 
 /**
+ * A new page opens at its top, under its own title. Back and forward are left
+ * to the browser, which returns to where the page was. In a layout effect so a page that
+ * scrolls to one of its sections as it opens still has the last word.
+ */
+function PageChange() {
+  const { pathname } = useLocation()
+  const navigationType = useNavigationType()
+  React.useLayoutEffect(() => {
+    if (navigationType !== "POP") window.scrollTo(0, 0)
+    // Only on a change of page: tabs and filters in the query stay put.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname])
+  React.useEffect(() => {
+    document.title = pageTitle(pathname)
+  }, [pathname])
+  return null
+}
+
+function PageErrors({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation()
+  return <PageBoundary pathname={pathname}>{children}</PageBoundary>
+}
+
+/**
  * Routes:
  *   /                    → home (top 10)
  *   /music               → library / catalog
@@ -202,32 +237,35 @@ if (typeof window !== "undefined") {
 export function App() {
   return (
     <BrowserRouter>
+      <PageChange />
       <AuthProvider>
         <PlayerProvider>
           <JamProvider>
             <ConnectProvider>
               <TourProvider>
                 <AppShell>
-                  <React.Suspense fallback={<RouteSkeleton />}>
-                    <Routes>
-                      <Route path="/" element={<HomePage />} />
-                      <Route path="/music" element={<LibraryPage />} />
-                      <Route path="/playlists" element={<PlaylistsPage />} />
-                      <Route
-                        path="/playlists/:id"
-                        element={<PlaylistDetailPage />}
-                      />
-                      <Route path="/profile" element={<ProfilePage />} />
-                      <Route path="/sobre" element={<AboutPage />} />
-                      <Route path="/u/:userId" element={<PublicProfilePage />} />
-                      <Route path="/artist/:name" element={<ArtistPage />} />
-                      <Route path="/estatisticas" element={<StatsPage />} />
-                      <Route path="/submit" element={<SubmitPage />} />
-                      <Route path="/admin" element={<AdminPage />} />
-                      <Route path="/wrapped" element={<WrappedPage />} />
-                      <Route path="*" element={<HomePage />} />
-                    </Routes>
-                  </React.Suspense>
+                  <PageErrors>
+                    <React.Suspense fallback={<RouteSkeleton />}>
+                      <Routes>
+                        <Route path="/" element={<HomePage />} />
+                        <Route path="/music" element={<LibraryPage />} />
+                        <Route path="/playlists" element={<PlaylistsPage />} />
+                        <Route
+                          path="/playlists/:id"
+                          element={<PlaylistDetailPage />}
+                        />
+                        <Route path="/profile" element={<ProfilePage />} />
+                        <Route path="/sobre" element={<AboutPage />} />
+                        <Route path="/u/:userId" element={<PublicProfilePage />} />
+                        <Route path="/artist/:name" element={<ArtistPage />} />
+                        <Route path="/estatisticas" element={<StatsPage />} />
+                        <Route path="/submit" element={<SubmitPage />} />
+                        <Route path="/admin" element={<AdminPage />} />
+                        <Route path="/wrapped" element={<WrappedPage />} />
+                        <Route path="*" element={<NotFoundPage />} />
+                      </Routes>
+                    </React.Suspense>
+                  </PageErrors>
                 </AppShell>
               </TourProvider>
             </ConnectProvider>

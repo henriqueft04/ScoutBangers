@@ -45,7 +45,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   const result = await verifyJwt(token, env)
   if (!result.ok) {
-    return json({ error: `Token inválido: ${result.reason}` }, 401)
+    console.warn("[sync] token refused:", result.reason)
+    return json({ error: "Sessão expirada. Volta a iniciar sessão." }, 401)
   }
 
   const email = result.email?.toLowerCase()

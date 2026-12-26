@@ -222,7 +222,7 @@ export function PublicProfilePage() {
         nucleo={profile.nucleo}
         agrupamentoNumero={profile.agrupamento_numero}
         agrupamentoNome={profile.agrupamento_nome}
-        subtitle={`Inscreveu-se a ${formatJoinDate(profile.created_at)}`}
+        subtitle={`Inscreveu-se em ${formatJoinDate(profile.created_at)}`}
         topLeftSlot={
           <button
             type="button"

@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 
 import type { Database } from "./database.types"
+import { sessionStorageKey } from "./stored-session"
 
 /**
  * Singleton Supabase client. Reads `VITE_SUPABASE_URL` and
@@ -14,6 +15,8 @@ import type { Database } from "./database.types"
 const url = import.meta.env.VITE_SUPABASE_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
+export const authStorageKey = url ? sessionStorageKey(url) : ""
+
 export const supabase: SupabaseClient<Database> | null =
   url && anonKey
     ? createClient<Database>(url, anonKey, {
@@ -26,3 +29,14 @@ export const supabase: SupabaseClient<Database> | null =
     : null
 
 export const supabaseConfigured = supabase !== null
+
+/**
+ * Whether requests go out as the signed-in user. When the session couldn't
+ * be refreshed they go out as a visitor, whose empty answers say nothing
+ * about what the user has.
+ */
+export async function hasLiveSession(): Promise<boolean> {
+  if (!supabase) return false
+  const { data } = await supabase.auth.getSession()
+  return data.session !== null
+}

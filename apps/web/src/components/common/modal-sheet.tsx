@@ -10,6 +10,8 @@ import {
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { useDialogFocus } from "@/hooks/useDialogFocus"
+
 /** iOS-style drawer curve; same value as --ease-drawer in globals.css. */
 const EASE_DRAWER = [0.32, 0.72, 0, 1] as const
 const EASE_OUT = [0.23, 1, 0.32, 1] as const
@@ -69,15 +71,8 @@ export function ModalSheet({
   const desktop = useIsDesktop()
   const reduce = useReducedMotion()
   const dragControls = useDragControls()
+  const dialogRef = useDialogFocus<HTMLDivElement>(open, onClose)
 
-  React.useEffect(() => {
-    if (!open) return
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
-    }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [open, onClose])
 
   const handleDragEnd = (_: unknown, info: PanInfo) => {
     if (
@@ -102,11 +97,13 @@ export function ModalSheet({
       {open ? (
         <motion.div
           key="modal-sheet"
+          ref={dialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label={ariaLabel}
           className={cn(
-            "fixed inset-0 flex items-end justify-center p-0 md:items-center md:p-4",
+            "fixed inset-0 flex outline-none items-end justify-center p-0 md:items-center md:p-4",
             zIndexClass
           )}
           onClick={(event) => {

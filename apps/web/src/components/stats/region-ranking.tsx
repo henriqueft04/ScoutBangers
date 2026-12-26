@@ -28,10 +28,10 @@ export function RegionRanking({
   if (loading) {
     return (
       <ol className="flex flex-col gap-1">
-        {Array.from({ length: 5 }).map((_, i) => (
+        {Array.from({ length: 10 }).map((_, i) => (
           <li
             key={i}
-            className="bg-muted h-10 animate-pulse rounded-md"
+            className="bg-muted h-9 animate-pulse rounded-md"
             aria-hidden
           />
         ))}
@@ -70,8 +70,8 @@ export function RegionRanking({
               ) : null}
             </span>
             <span className="text-foreground shrink-0 text-sm tabular-nums">
-              {formatCount(row.value)}
-              <span className="text-muted-foreground sr-only ml-1 text-xs sm:not-sr-only">
+              {formatCount(row.value)}{" "}
+              <span className="text-muted-foreground sr-only text-xs sm:not-sr-only">
                 {row.value === 1 ? unit[0] : unit[1]}
               </span>
             </span>

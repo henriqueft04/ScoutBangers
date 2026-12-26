@@ -78,13 +78,14 @@ export function Library() {
   React.useEffect(() => {
     if (filter !== "downloaded") return
     let cancelled = false
-    void inspectCache(new Map()).then(({ cachedIds }) => {
+    const manifest = new Map(songs.map((s) => [s.id, s.modifiedTime]))
+    void inspectCache(manifest).then(({ cachedIds }) => {
       if (!cancelled) setDownloaded(cachedIds)
     })
     return () => {
       cancelled = true
     }
-  }, [filter])
+  }, [filter, songs])
   const inAlbum = React.useMemo(() => {
     if (!album) return searched
     const ids = new Set(album.songs.map((song) => song.id))

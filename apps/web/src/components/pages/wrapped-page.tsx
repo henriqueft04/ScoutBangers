@@ -59,9 +59,9 @@ export function WrappedPage() {
   if (!user && !mock) {
     return (
       <Centered>
-        <h2 className="text-foreground text-2xl font-bold tracking-tight">
+        <h1 className="text-foreground text-2xl font-bold tracking-tight">
           O teu Wrapped {year}
-        </h2>
+        </h1>
         <p className="text-muted-foreground max-w-sm">
           Inicia sessão para veres o teu ano no ScoutBangers: as músicas, os
           artistas e os minutos que ouviste.
@@ -77,9 +77,9 @@ export function WrappedPage() {
   if (!allowed) {
     return (
       <Centered>
-        <h2 className="text-foreground text-2xl font-bold tracking-tight">
+        <h1 className="text-foreground text-2xl font-bold tracking-tight">
           O Wrapped volta em dezembro
-        </h2>
+        </h1>
         <p className="text-muted-foreground max-w-sm">
           Continua a ouvir: cada música conta para o teu Wrapped {year}, que
           abre a 1 de dezembro.
@@ -91,9 +91,9 @@ export function WrappedPage() {
   if (error || !slides) {
     return (
       <Centered>
-        <h2 className="text-foreground text-xl font-bold tracking-tight">
+        <h1 className="text-foreground text-xl font-bold tracking-tight">
           Não foi possível carregar o teu Wrapped
-        </h2>
+        </h1>
         <p className="text-muted-foreground max-w-sm text-sm">
           {error ?? "Tenta outra vez daqui a pouco."}
         </p>

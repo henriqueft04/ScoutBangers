@@ -8,6 +8,7 @@ import { fetchArtistBanner } from "@/lib/artist-banners"
 import {
   formatDay,
   formatNumber,
+  formatPlays,
   MONTHS,
   MONTHS_SHORT,
   minutesInWords,
@@ -211,12 +212,12 @@ export function YearSlide({ data }: { data: Wrapped }) {
         <span>{monthName(peak)}</span>
         <span>foi o teu mês.</span>
       </Reveal>
-      <div className="flex h-[42%] items-end gap-[1.5cqw]" aria-hidden>
+      <div className="flex h-[42%] items-end justify-center gap-[1.5cqw]" aria-hidden>
         {months.map((c, i) => {
           const m = first + i
           const isPeak = m === peak
           return (
-            <div key={m} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+            <div key={m} className="flex h-full max-w-[20cqw] flex-1 flex-col items-center justify-end gap-2">
               <motion.div
                 className="w-full origin-bottom rounded-t-[1.5cqw]"
                 style={{
@@ -502,7 +503,8 @@ export function TopArtistSlide({ data }: { data: Wrapped }) {
           </Reveal>
           <Appear delay={REVEAL_AT + 1} className="flex flex-col gap-2 text-[clamp(15px,5.3cqw,20px)] leading-snug font-semibold">
             <p>
-              {formatNumber(artist.plays)} reproduções, {formatNumber(artist.minutes)} minutos
+              {formatPlays(artist.plays)}, {formatNumber(artist.minutes)}{" "}
+              {Math.round(artist.minutes) === 1 ? "minuto" : "minutos"}
               juntos.
             </p>
             {fan ? (
@@ -567,7 +569,7 @@ export function TopArtistsSlide({ data }: { data: Wrapped }) {
                 {a.name}
               </span>
               <span className="text-sm font-semibold opacity-75">
-                {formatNumber(a.plays)} reproduções
+                {formatPlays(a.plays)}
               </span>
             </div>
           </RankedRow>

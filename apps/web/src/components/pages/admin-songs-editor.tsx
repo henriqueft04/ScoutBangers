@@ -9,6 +9,8 @@ import { usePlayer } from "@/hooks/usePlayer"
 import type { EditableTags } from "@/lib/id3-rewrite"
 import { loadSong, saveSong, type LoadedSong } from "@/lib/song-editor"
 import type { Song } from "@/lib/types"
+import { friendlyError } from "@/lib/api-error"
+import { useDialogFocus } from "@/hooks/useDialogFocus"
 
 const FIELDS: Array<{ key: keyof EditableTags; label: string }> = [
   { key: "title", label: "Título" },
@@ -147,7 +149,7 @@ function SongEditDialog({ song, onClose, onSaved }: SongEditDialogProps) {
         }
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Erro ao carregar.")
+        if (!cancelled) setError(friendlyError(e, "Erro ao carregar."))
       })
     return () => {
       cancelled = true
@@ -167,6 +169,11 @@ function SongEditDialog({ song, onClose, onSaved }: SongEditDialogProps) {
     setCropSource(null)
   }
 
+  const dialogRef = useDialogFocus<HTMLDivElement>(
+    true,
+    saving ? undefined : onClose
+  )
+
   const handleSave = async () => {
     if (!loaded || !tags) return
     if (!tags.title.trim()) {
@@ -179,17 +186,19 @@ function SongEditDialog({ song, onClose, onSaved }: SongEditDialogProps) {
       await saveSong(song.id, loaded, tags, cover ?? undefined)
       onSaved()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Erro ao guardar.")
+      setError(friendlyError(e, "Erro ao guardar."))
       setSaving(false)
     }
   }
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Editar ${song.title}`}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex outline-none items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={saving ? undefined : onClose}
     >
       <div

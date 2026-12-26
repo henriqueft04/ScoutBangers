@@ -12,6 +12,8 @@ import { AddToPlaylistDialog } from "./add-to-playlist-dialog"
 
 interface FavoriteButtonProps {
   songId: string
+  /** In lists, so each button says which song it is for. */
+  songTitle?: string
   className?: string
   size?: "sm" | "md" | "lg"
   /** When true, stops the click from bubbling to a parent card/row. */
@@ -27,6 +29,7 @@ interface FavoriteButtonProps {
  */
 export function FavoriteButton({
   songId,
+  songTitle,
   className,
   size = "md",
   stopPropagation = true,
@@ -47,17 +50,26 @@ export function FavoriteButton({
     <>
       <button
         type="button"
-        aria-label={fav ? "Remover dos Favoritos" : "Guardar nos Favoritos"}
+        aria-label={[
+          fav ? "Remover" : "Guardar",
+          songTitle,
+          fav ? "dos Favoritos" : "nos Favoritos",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         aria-pressed={fav}
-        onClick={(event) => {
+        onClick={async (event) => {
           if (stopPropagation) event.stopPropagation()
           if (disabled) {
             if (supabaseConfigured) setSignInOpen(true)
             return
           }
-          void toggle(songId)
+          if (!fav) setPopping(true)
+          if (!(await toggle(songId))) {
+            setPopping(false)
+            return
+          }
           if (!fav) {
-            setPopping(true)
             toast("Guardada em Favoritos", undefined, {
               action: {
                 label: "Outra playlist",
@@ -84,7 +96,7 @@ export function FavoriteButton({
         )}
       >
         <Heart
-          className={cn(iconSize, fav && "fill-current", popping && "animate-heart-pop")}
+          className={cn(iconSize, fav && "fill-current", fav && popping && "animate-heart-pop")}
           strokeWidth={fav ? 2 : 1.75}
           onAnimationEnd={() => setPopping(false)}
         />

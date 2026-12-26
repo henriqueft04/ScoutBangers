@@ -9,7 +9,8 @@
  */
 
 import { useAuth } from "@/hooks/useAuth"
-import { supabase } from "./supabase"
+import { apiError } from "./api-error"
+import { getAccessToken } from "./auth-token"
 
 
 
@@ -19,23 +20,9 @@ export function useIsAdmin(): boolean {
 }
 
 export async function triggerDriveSync(): Promise<void> {
-  if (!supabase) throw new Error("Sessão indisponível.")
-  const { data } = await supabase.auth.getSession()
-  const token = data.session?.access_token
-  if (!token) throw new Error("Sessão expirada.")
-
   const response = await fetch("/api/sync", {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${await getAccessToken()}` },
   })
-  if (!response.ok) {
-    let detail = `Erro ${response.status}`
-    try {
-      const body = (await response.json()) as { error?: string }
-      if (body.error) detail = body.error
-    } catch {
-      /* ignore */
-    }
-    throw new Error(detail)
-  }
+  if (!response.ok) throw await apiError(response)
 }

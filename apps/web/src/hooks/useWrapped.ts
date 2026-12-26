@@ -3,6 +3,7 @@ import * as React from "react"
 import { useAuth } from "./useAuth"
 import { usePlayer } from "./usePlayer"
 import { buildWrapped, fetchWrapped, type Wrapped, type WrappedRaw } from "@/lib/wrapped"
+import { friendlyError } from "@/lib/api-error"
 
 interface UseWrappedResult {
   data: Wrapped | null
@@ -61,7 +62,7 @@ export function useWrapped(
             key,
             raw: null,
             error:
-              err instanceof Error ? err.message : "Não foi possível carregar o teu Wrapped.",
+              friendlyError(err, "Não foi possível carregar o teu Wrapped."),
           })
       }
     )

@@ -11,6 +11,7 @@ import {
   restoreBanner,
   type PendingBanner,
 } from "@/lib/artist-banners"
+import { friendlyError } from "@/lib/api-error"
 
 /** Admin tab: artist banner suggestions waiting for approval, or rejected. */
 export function AdminBanners() {
@@ -28,7 +29,7 @@ export function AdminBanners() {
       .catch((reason: unknown) => {
         if (!cancelled) {
           setError(
-            reason instanceof Error ? reason.message : "Erro ao carregar."
+            friendlyError(reason, "Erro ao carregar.")
           )
         }
       })
@@ -48,7 +49,7 @@ export function AdminBanners() {
       else await decideBanner(id, decision)
       setBanners((rows) => rows?.filter((row) => row.id !== id) ?? null)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Erro.")
+      setError(friendlyError(reason, "Erro."))
     } finally {
       setBusyId(null)
     }

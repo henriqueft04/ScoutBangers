@@ -12,7 +12,7 @@ import {
   savedPlaylistsCacheKey,
   type SavedPlaylistSummary,
 } from "@/lib/playlist-saves"
-import { getCached, setCached } from "@/lib/storage"
+import { getStaleCached, setCached } from "@/lib/storage"
 
 interface SavedPlaylistsSectionProps {
   /** The user whose saved playlists we're listing. */
@@ -33,7 +33,7 @@ const CACHE_TTL_MS = 5 * 60 * 1000
  */
 export function SavedPlaylistsSection({ userId }: SavedPlaylistsSectionProps) {
   const [items, setItems] = React.useState<SavedPlaylistSummary[] | null>(
-    () => getCached<SavedPlaylistSummary[]>(savedPlaylistsCacheKey(userId))
+    () => getStaleCached<SavedPlaylistSummary[]>(savedPlaylistsCacheKey(userId))
   )
   React.useEffect(() => {
     let cancelled = false

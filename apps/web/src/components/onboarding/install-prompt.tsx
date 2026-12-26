@@ -1,11 +1,12 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
-import { Apple, ArrowDown, Download, Share, Smartphone, X } from "lucide-react"
+import { Apple, ArrowDown, Download, Monitor, Share, Smartphone, X } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { isIOS } from "@/lib/audio-engine"
 import { promptInstall, useInstall } from "@/lib/install"
 import { ModalSheet } from "@/components/common/modal-sheet"
 
@@ -40,14 +41,11 @@ type Platform = "ios" | "android"
 
 function isMobileDevice(): boolean {
   if (typeof navigator === "undefined") return false
-  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+  return isIOS() || /Android/i.test(navigator.userAgent)
 }
 
 function detectPlatform(): Platform {
-  if (typeof navigator === "undefined") return "android"
-  const ua = navigator.userAgent
-  if (/iPhone|iPad|iPod/.test(ua)) return "ios"
-  return "android"
+  return isIOS() ? "ios" : "android"
 }
 
 /**
@@ -91,9 +89,8 @@ export function InstallDialog({ open, onClose }: InstallDialogProps) {
   // selected tab matches the user's device. The effect-driven path
   // would race with the modal becoming visible.
   const [platform, setPlatform] = React.useState<Platform>(detectPlatform)
-  // The iPhone/Android switch is noise on a laptop; there the native
-  // prompt (or the Android/Chrome steps, which match desktop Chrome)
-  // is all that's needed.
+  // The iPhone/Android switch is noise on a laptop; there it's the native
+  // prompt or the steps for desktop browsers.
   const [mobile] = React.useState(isMobileDevice)
   // iOS: swap the dialog for a pointer at Safari's toolbar.
   const [hintRequested, setHintRequested] = React.useState(false)
@@ -173,11 +170,9 @@ export function InstallDialog({ open, onClose }: InstallDialogProps) {
       </div>
 
       <p className="text-muted-foreground text-sm leading-relaxed">
-        A app funciona muuuito melhor quando está instalada! Instala-a no teu
-        ecrã principal para uma experiência mais smooth: abre
-        instantaneamente, controla a música no ecrã de
-        bloqueio, e funciona melhor offline depois de transferires as
-        músicas. Não sabes como instalar? Escolhe o teu sistema e já te explico 🏃.
+        {mobile
+          ? "A app funciona muuuito melhor quando está instalada! Instala-a no teu ecrã principal para uma experiência mais smooth: abre instantaneamente, controla a música no ecrã de bloqueio, e funciona melhor offline depois de transferires as músicas. Não sabes como instalar? Escolhe o teu sistema e já te explico 🏃."
+          : "A app funciona muuuito melhor quando está instalada! Abre numa janela só dela e funciona melhor offline depois de transferires as músicas."}
       </p>
 
       {mobile ? (
@@ -244,6 +239,22 @@ export function InstallDialog({ open, onClose }: InstallDialogProps) {
             <ArrowDown />
             Mostrar onde tocar
           </Button>
+        </PlatformInstructions>
+      ) : !mobile ? (
+        <PlatformInstructions
+          icon={<Monitor className="size-4" />}
+          title="No computador"
+        >
+          <ul className="ml-5 list-disc space-y-1">
+            <li>
+              <strong className="text-foreground">Chrome ou Edge:</strong>{" "}
+              clica no ícone de instalar, à direita na barra de endereço.
+            </li>
+            <li>
+              <strong className="text-foreground">Safari no Mac:</strong> abre
+              o menu Ficheiro e escolhe Adicionar à Dock.
+            </li>
+          </ul>
         </PlatformInstructions>
       ) : (
         <PlatformInstructions

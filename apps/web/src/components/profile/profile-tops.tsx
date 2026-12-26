@@ -52,6 +52,7 @@ export function ProfileTops({
           loading={songRows === null}
           songsById={songsById}
           emptyMessage={emptySongsMessage}
+          placeholders={5}
         />
       </section>
       <section className="flex flex-col gap-2">
@@ -62,6 +63,7 @@ export function ProfileTops({
           rows={artistRows}
           loading={artistRows === null}
           emptyMessage={emptyArtistsMessage}
+          placeholders={5}
         />
       </section>
     </>

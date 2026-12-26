@@ -24,6 +24,7 @@ import {
   textToLines,
   type LyricLine,
 } from "@/lib/synced-lyrics"
+import { friendlyError } from "@/lib/api-error"
 
 type View = "pending" | "published" | "rejected"
 
@@ -103,7 +104,7 @@ function LyricsFix({
       await amendLyrics(item.id, fixed)
       onSaved()
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível guardar.")
+      setError(friendlyError(e, "Não foi possível guardar."))
       setBusy(false)
     }
   }

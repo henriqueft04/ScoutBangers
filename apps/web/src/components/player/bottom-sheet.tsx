@@ -3,6 +3,8 @@ import { motion, useDragControls, type PanInfo } from "framer-motion"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { useDialogFocus } from "@/hooks/useDialogFocus"
+
 interface BottomSheetProps {
   /** Render only when true; the parent owns mount lifecycle. */
   open: boolean
@@ -43,6 +45,7 @@ export function BottomSheet({
   overlayClassName,
 }: BottomSheetProps) {
   const dragControls = useDragControls()
+  const dialogRef = useDialogFocus<HTMLDivElement>(open)
 
   if (!open) return null
 
@@ -75,6 +78,8 @@ export function BottomSheet({
       <div className="bg-background/60 absolute inset-0 backdrop-blur-sm" />
       <motion.div
         key="sheet"
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
@@ -97,7 +102,7 @@ export function BottomSheet({
         // presenting.
         exit={{ y: "100%", transition: { duration: 0.22, ease: [0.23, 1, 0.32, 1] } }}
         className={cn(
-          "bg-card text-card-foreground border-border relative flex h-[78%] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border shadow-2xl md:h-[80vh] md:rounded-2xl",
+          "bg-card text-card-foreground border-border relative flex outline-none h-[78%] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border shadow-2xl md:h-[80vh] md:rounded-2xl",
           className
         )}
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}

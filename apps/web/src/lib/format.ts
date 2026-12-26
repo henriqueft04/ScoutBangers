@@ -56,6 +56,10 @@ export function formatCount(n: number): string {
   return countFmt.format(Math.round(n))
 }
 
+export function playsWord(n: number): string {
+  return n === 1 ? "reprodução" : "reproduções"
+}
+
 /** Short count for tight spaces like chart axes: "950", "1,3 mil". */
 export function formatCompact(n: number): string {
   return compactFmt.format(n)

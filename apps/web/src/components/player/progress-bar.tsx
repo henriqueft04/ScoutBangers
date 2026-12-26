@@ -1,3 +1,5 @@
+import * as React from "react"
+
 import { Slider } from "@workspace/ui/components/slider"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -9,15 +11,27 @@ interface ProgressBarProps {
   className?: string
 }
 
-/**
- * Seekable progress slider with time labels. The Slider primitive
- * already handles touch + keyboard, so this is a thin presentational wrapper.
- */
+/** Same as the arrow-key shortcut; the slider's own step is 0.1 s. */
+const SEEK_STEP_S = 5
+
+/** Seekable progress slider with time labels. */
 export function ProgressBar({ className }: ProgressBarProps) {
   const { seek, currentIndex } = usePlayer()
   const { position, duration } = usePlayerProgress()
   const max = duration > 0 ? duration : 0
   const value = max > 0 ? Math.min(position, max) : 0
+
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    const step = {
+      ArrowRight: SEEK_STEP_S,
+      ArrowUp: SEEK_STEP_S,
+      ArrowLeft: -SEEK_STEP_S,
+      ArrowDown: -SEEK_STEP_S,
+    }[event.key]
+    if (!step || max === 0) return
+    event.preventDefault()
+    seek(Math.max(0, Math.min(value + step, max)))
+  }
 
   return (
     <div
@@ -27,7 +41,9 @@ export function ProgressBar({ className }: ProgressBarProps) {
         {formatTime(value)}
       </span>
       <Slider
-        aria-label="Avançar"
+        aria-label="Posição na música"
+        aria-valuetext={`${formatTime(value)} de ${formatTime(max)}`}
+        onKeyDown={handleKeyDown}
         value={[value]}
         max={max || 1}
         step={0.1}

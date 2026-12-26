@@ -2,6 +2,8 @@ import { Compass, Flame, Sunrise, Sunset, Tent, type LucideIcon } from "lucide-r
 
 import type { Profile } from "@/hooks/auth-context"
 
+import { UserError } from "./api-error"
+import { formatCount, playsWord } from "./format"
 import { displayArtist, displayTitle } from "./song-display"
 import { addedAt } from "./sort"
 import { getCached, setCached } from "./storage"
@@ -125,7 +127,7 @@ export async function fetchWrapped(
     const cached = getCached<WrappedRaw>(key)
     if (cached) return cached
   }
-  if (!supabase) throw new Error("A ligação ao servidor não está configurada.")
+  if (!supabase) throw new UserError("A ligação ao servidor não está configurada.")
   const { data, error } = await supabase.rpc("wrapped_for_user", {
     uid,
     yr: year,
@@ -435,8 +437,8 @@ function buildAppYear(
 
 // ===== formatting =======================================================
 
-const numberFmt = new Intl.NumberFormat("pt-PT")
-export const formatNumber = (n: number) => numberFmt.format(Math.round(n))
+export const formatNumber = formatCount
+export const formatPlays = (n: number) => `${formatCount(n)} ${playsWord(n)}`
 
 export const MONTHS = [
   "janeiro", "fevereiro", "março", "abril", "maio", "junho",

@@ -50,10 +50,10 @@ export function PlaylistInvites({ onAccepted }: PlaylistInvitesProps) {
 
   return (
     <section className="flex flex-col gap-1">
-      <h3 className="text-muted-foreground px-3 text-xs font-semibold">
+      <h3 className="text-muted-foreground text-xs font-semibold">
         Convites
       </h3>
-      {error ? <p className="text-destructive px-3 text-xs">{error}</p> : null}
+      {error ? <p className="text-destructive text-xs">{error}</p> : null}
       <ul role="list" className="flex flex-col gap-1">
         {invites.map((invite) => (
           <li

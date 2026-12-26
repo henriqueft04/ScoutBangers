@@ -1,4 +1,5 @@
 import * as React from "react"
+import { friendlyError } from "@/lib/api-error"
 
 /** The admin lists of suggestions: loads them and runs one decision at a time. */
 export function usePendingList<T extends { id: string }>(
@@ -18,7 +19,7 @@ export function usePendingList<T extends { id: string }>(
       .catch((reason: unknown) => {
         if (!cancelled) {
           setError(
-            reason instanceof Error ? reason.message : "Erro ao carregar."
+            friendlyError(reason, "Erro ao carregar.")
           )
         }
       })
@@ -34,7 +35,7 @@ export function usePendingList<T extends { id: string }>(
     try {
       await action()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Erro.")
+      setError(friendlyError(reason, "Erro."))
     } finally {
       setBusyId(null)
       setReload((n) => n + 1)

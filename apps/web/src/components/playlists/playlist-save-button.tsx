@@ -3,10 +3,11 @@ import { Bookmark, BookmarkCheck } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 
 import { useAuth } from "@/hooks/useAuth"
-import { usePlaylistSave } from "@/hooks/usePlaylistSave"
+import type { PlaylistSaveState } from "@/hooks/usePlaylistSave"
 
 interface PlaylistSaveButtonProps {
-  playlistId: string
+  /** From the page, which shows the same count in "Guardada por N". */
+  save: PlaylistSaveState
   /**
    * The playlist's owner — used to hide the button when the
    * current user is the owner (you can't save your own playlist).
@@ -26,12 +27,12 @@ interface PlaylistSaveButtonProps {
  * is private.
  */
 export function PlaylistSaveButton({
-  playlistId,
+  save,
   ownerId,
   isPublic,
 }: PlaylistSaveButtonProps) {
   const { user } = useAuth()
-  const { saved, toggle, busy, loaded } = usePlaylistSave(playlistId)
+  const { saved, toggle, busy, loaded } = save
 
   if (!isPublic) return null
 
@@ -49,7 +50,6 @@ export function PlaylistSaveButton({
       variant={saved ? "default" : "outline"}
       size="sm"
       aria-pressed={saved}
-      aria-label={saved ? "Remover dos guardados" : "Guardar playlist"}
       onClick={toggle}
       disabled={busy}
       className="gap-1.5"

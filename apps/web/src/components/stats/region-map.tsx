@@ -50,8 +50,12 @@ export function RegionMap({ totals, unit, loading }: RegionMapProps) {
 
   if (loading) {
     return (
+      // The bottom margin holds the place of the legend and the caption. The
+      // key keeps the map from reusing this element, which the browser
+      // would count as a layout shift.
       <div
-        className="bg-muted mx-auto w-full max-w-xs animate-pulse rounded-xl"
+        key="loading"
+        className="bg-muted mx-auto mb-[4.625rem] w-full max-w-xs animate-pulse rounded-xl"
         style={{ aspectRatio: `${MAP_WIDTH} / ${MAP_HEIGHT}` }}
       />
     )

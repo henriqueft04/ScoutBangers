@@ -14,12 +14,14 @@
  *    fill storage with partial blobs).
  */
 
-const SHELL_CACHE = "scoutbangers-shell-v3"
+const SHELL_CACHE = "scoutbangers-shell-v4"
 const AUDIO_CACHE = "scoutbangers-audio-v2"
 const AUDIO_HOST = "audio.scoutbangers.com"
+/** This build's files under /assets/, listed by vite-plugins/sw-build-id.ts. */
+const BUILD_ASSETS = self.__BUILD_ASSETS || []
+/** Where the active build keeps that list, for the next one to read. */
+const BUILD_LIST = "/build-assets.json"
 const PRECACHE = [
-  "/",
-  "/index.html",
   "/theme-boot.js",
   "/manifest.webmanifest",
   "/icon-192.png",
@@ -27,27 +29,43 @@ const PRECACHE = [
   "/icon-maskable-512.png",
   "/icon-header.png",
   "/apple-touch-icon.png",
+  "/images/wrapped/dia1.jpg",
+  "/images/wrapped/hoje.jpg",
 ]
 
+// All or nothing: if any part of the new version can't be fetched, install
+// fails, and the previous worker and its complete shell stay in charge.
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(SHELL_CACHE)
-      // cache.addAll is atomic — one 404 fails the whole batch and
-      // leaves /index.html uncached. Add each entry individually and
-      // swallow per-URL failures so a stale/missing asset can't take
-      // down the offline shell.
+      // "/", not "/index.html": the host redirects that one, and browsers
+      // refuse a redirected response as the answer to a navigation.
+      const index = await fetch("/", { cache: "no-cache" })
+      if (!index.ok) throw new Error(`index: ${index.status}`)
+      const html = await index.clone().text()
+      const used = html.match(/\/assets\/[^"']+/g) || []
+      if (used.some((url) => !BUILD_ASSETS.includes(url))) {
+        throw new Error("index.html is from another build")
+      }
+
       await Promise.all(
-        PRECACHE.map((url) => cache.add(url).catch(() => undefined))
+        BUILD_ASSETS.map(async (url) => {
+          // Hashed names: a file kept from the last build is the same file.
+          if (!(await cache.match(url)) && !(await addAsset(cache, url))) {
+            throw new Error(`missing ${url}`)
+          }
+        })
       )
-      // Critical: also prewarm the live index.html + its hashed asset
-      // references during install. If we wait for activate, the user
-      // could go offline before activate completes and the cached
-      // index.html points at uncached /assets/* URLs that won't load.
-      await prewarmAssets().catch(() => undefined)
+      // Icons and the like: the app works without them.
+      await Promise.all(
+        PRECACHE.map((url) => addAsset(cache, url).catch(() => undefined))
+      )
+      // Last, so a stored index.html always has all its files.
+      await cache.put("/index.html", index)
+      await self.skipWaiting()
     })()
   )
-  self.skipWaiting()
 })
 
 self.addEventListener("activate", (event) => {
@@ -59,66 +77,40 @@ self.addEventListener("activate", (event) => {
           .filter((k) => k !== SHELL_CACHE && k !== AUDIO_CACHE)
           .map((k) => caches.delete(k))
       )
+      // Keep the previous build's files too: its page may still be open (it
+      // isn't reloaded in the middle of a song) and need them.
+      const cache = await caches.open(SHELL_CACHE)
+      const previous = await cache.match(BUILD_LIST)
+      const keep = [...BUILD_ASSETS, ...(previous ? await previous.json() : [])]
+      for (const request of await cache.keys()) {
+        const { pathname } = new URL(request.url)
+        if (pathname.startsWith("/assets/") && !keep.includes(pathname)) {
+          await cache.delete(request)
+        }
+      }
+      await cache.put(BUILD_LIST, new Response(JSON.stringify(BUILD_ASSETS)))
       await self.clients.claim()
-      // Re-prewarm on activate too, in case install's pass was
-      // skipped (e.g. the SW was installed while offline).
-      await prewarmAssets().catch(() => undefined)
     })()
   )
 })
 
-async function prewarmAssets() {
-  try {
-    const cache = await caches.open(SHELL_CACHE)
-    const indexResponse = await fetch("/index.html", { cache: "no-cache" })
-    if (!indexResponse.ok) return
-    await cache.put("/index.html", indexResponse.clone())
-    const html = await indexResponse.text()
-    const urls = new Set()
-    // Extract every absolute / root-relative URL from <script src> and
-    // <link href>. Crude but sufficient for Vite's output where every
-    // asset reference is a root-relative /assets/... path.
-    const regex = /(?:src|href)=["']([^"']+)["']/g
-    let match
-    while ((match = regex.exec(html)) !== null) {
-      const url = match[1]
-      if (!url) continue
-      if (
-        url.startsWith("/") &&
-        !url.startsWith("//") &&
-        !url.startsWith("/api/")
-      ) {
-        urls.add(url)
-      }
-    }
-    await Promise.all(
-      Array.from(urls).map((url) =>
-        cache
-          .add(url)
-          .catch(() => undefined)
-      )
-    )
-  } catch {
-    /* best-effort */
-  }
+/**
+ * Whether a response is really the asset asked for. The host answers a
+ * missing file with index.html and a 200; kept, that would break the app
+ * until the cache is cleared.
+ */
+function isAsset(response) {
+  const type = response.headers.get("Content-Type") || ""
+  return response.ok && !type.includes("text/html")
 }
 
-// Allow the page to tell us exactly which assets it loaded. The
-// regex-based prewarm can miss entries when CSP or timing get in the
-// way; an explicit list from the live document is the source of truth.
-self.addEventListener("message", (event) => {
-  const data = event.data
-  if (!data || data.type !== "cache-urls" || !Array.isArray(data.urls)) return
-  event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) =>
-      Promise.all(
-        data.urls.map((url) =>
-          cache.add(url).catch(() => undefined)
-        )
-      )
-    )
-  )
-})
+/** Fetch and store `url`; false when there is no such asset. */
+async function addAsset(cache, url) {
+  const response = await fetch(url)
+  if (!isAsset(response)) return false
+  await cache.put(url, response)
+  return true
+}
 
 self.addEventListener("fetch", (event) => {
   const { request } = event
@@ -191,18 +183,8 @@ async function handleNavigation(request) {
     })
     // Race the network against a short timeout so flaky connectivity
     // falls through to the cached shell quickly.
-    const response = await fetchWithTimeout(networkRequest, 3000)
-    // `/?song=<id>` is served with that song's link-preview tags baked in;
-    // don't let it replace the generic offline shell.
-    const isSongLink = new URL(request.url).searchParams.has("song")
-    if (response && response.ok && !isSongLink) {
-      const copy = response.clone()
-      caches
-        .open(SHELL_CACHE)
-        .then((cache) => cache.put("/index.html", copy))
-        .catch(() => undefined)
-    }
-    return response
+    // Not stored: only install does that, once the page's files are too.
+    return await fetchWithTimeout(networkRequest, 3000)
   } catch {
     return (await cachedShell()) || offlineFallback()
   }
@@ -210,12 +192,7 @@ async function handleNavigation(request) {
 
 async function cachedShell() {
   const cache = await caches.open(SHELL_CACHE)
-  return (
-    (await cache.match("/index.html")) ||
-    (await cache.match("/")) ||
-    (await caches.match("/index.html")) ||
-    (await caches.match("/"))
-  )
+  return cache.match("/index.html")
 }
 
 function offlineFallback() {
@@ -246,7 +223,7 @@ async function handleAsset(request) {
   if (cached) return cached
   try {
     const response = await fetch(request)
-    if (response && response.ok) {
+    if (isAsset(response)) {
       const copy = response.clone()
       caches
         .open(SHELL_CACHE)

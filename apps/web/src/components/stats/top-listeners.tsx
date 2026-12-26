@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom"
 
 import type { ListenerRow } from "@/hooks/useStats"
-import { formatCount } from "@/lib/format"
+import { formatCount, playsWord } from "@/lib/format"
 import { RankNumber } from "./rank-number"
 
 interface TopListenersProps {
@@ -18,10 +18,10 @@ export function TopListeners({ rows, loading }: TopListenersProps) {
   if (loading) {
     return (
       <ol className="flex flex-col gap-1">
-        {Array.from({ length: 5 }).map((_, i) => (
+        {Array.from({ length: 10 }).map((_, i) => (
           <li
             key={i}
-            className="bg-muted h-12 animate-pulse rounded-md"
+            className="bg-muted h-13 animate-pulse rounded-md"
             aria-hidden
           />
         ))}
@@ -75,9 +75,9 @@ export function TopListeners({ rows, loading }: TopListenersProps) {
                 {row.display_name ?? "Alguém"}
               </span>
               <span className="text-foreground shrink-0 text-sm tabular-nums">
-                {formatCount(row.play_count)}
-                <span className="text-muted-foreground sr-only ml-1 text-xs sm:not-sr-only">
-                  reproduções
+                {formatCount(row.play_count)}{" "}
+                <span className="text-muted-foreground sr-only text-xs sm:not-sr-only">
+                  {playsWord(row.play_count)}
                 </span>
               </span>
             </Link>

@@ -18,6 +18,7 @@ import { BACK_MOTION, enterMotion } from "./transitions"
 import { Grain } from "./primitives"
 import { StoryContext, type SlideDef } from "./story-context"
 import { useWrappedAudio } from "./use-wrapped-audio"
+import { useDialogFocus } from "@/hooks/useDialogFocus"
 
 /** A press longer than this is a hold (pause), not a tap. */
 const HOLD_MS = 220
@@ -184,6 +185,7 @@ export function StoryPlayer({ slides, year, onClose }: StoryPlayerProps) {
     timer: number
   } | null>(null)
   const dragY = useMotionValue(0)
+  const dialogRef = useDialogFocus<HTMLDivElement>(true)
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse") wakeSound()
@@ -268,14 +270,17 @@ export function StoryPlayer({ slides, year, onClose }: StoryPlayerProps) {
     <MotionConfig reducedMotion="user">
       <StoryContext.Provider value={ctx}>
         <motion.div
+          ref={dialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label={`ScoutBangers Wrapped ${year}`}
-          className="fixed inset-0 z-[120] flex items-stretch justify-center bg-black select-none"
+          className="fixed inset-0 z-[120] flex outline-none items-stretch justify-center bg-black select-none"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
         >
+          <h1 className="sr-only">Wrapped {year}</h1>
           <motion.div
             className="relative h-full w-full max-w-[520px] overflow-hidden touch-none sm:my-4 sm:h-[calc(100%-2rem)] sm:rounded-[28px]"
             style={{ y: dragY, color: slide.fg }}

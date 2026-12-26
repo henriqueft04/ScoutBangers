@@ -9,7 +9,8 @@ import { toast } from "@/lib/toast"
 
 const SEEK_STEP_S = 5
 const SEARCH_SELECTOR = 'input[aria-label="Pesquisar músicas"]'
-const OTHER_MODAL = '[aria-modal="true"]:not([aria-label="A reproduzir agora"])'
+const OTHER_MODAL =
+  '[aria-modal="true"]:not([aria-label="A reproduzir agora"], [aria-label="Letra"])'
 
 /** Listed by "?"; keep in step with the switch below. */
 const SHORTCUTS: { keys: string[]; action: string }[] = [
@@ -108,8 +109,8 @@ export function KeyboardShortcuts({ onOpenQueue }: KeyboardShortcutsProps) {
       if (!desktop.matches) return
       if (event.ctrlKey || event.metaKey || event.altKey) return
       if (event.defaultPrevented || isOwnedByFocus(event)) return
-      // The fullscreen player is a dialog too, but playback keys belong
-      // there; any other open dialog owns the keyboard.
+      // The fullscreen player and its lyrics are dialogs too, but playback
+      // keys belong there; any other open dialog owns the keyboard.
       if (document.querySelector(OTHER_MODAL)) return
 
       const s = latest.current
@@ -156,8 +157,10 @@ export function KeyboardShortcuts({ onOpenQueue }: KeyboardShortcutsProps) {
           if (!song || s.favorites.disabled) return
           event.preventDefault()
           const liked = s.favorites.isFavorite(song.id)
-          void s.favorites.toggle(song.id)
-          toast(liked ? "Removida dos Favoritos" : "Guardada em Favoritos")
+          void s.favorites.toggle(song.id).then((saved) => {
+            if (saved)
+              toast(liked ? "Removida dos Favoritos" : "Guardada em Favoritos")
+          })
           return
         }
         case "q":

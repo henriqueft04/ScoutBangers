@@ -14,7 +14,7 @@ import { usePlayer } from "@/hooks/usePlayer"
 import { useSongPlayCounts } from "@/hooks/useSongPlayCounts"
 import { fetchArtistListeners } from "@/lib/artist-listeners"
 import { songsByArtist } from "@/lib/artists"
-import { formatCount } from "@/lib/format"
+import { formatCount, playsWord } from "@/lib/format"
 
 /**
  * Spotify-like artist profile. Resolved from the URL segment, lists every
@@ -121,7 +121,7 @@ export function ArtistPage() {
               <>
                 {" · "}
                 {formatCount(totalPlays)}{" "}
-                {totalPlays === 1 ? "reprodução" : "reproduções"}
+                {playsWord(totalPlays)}
               </>
             ) : null}
           </p>

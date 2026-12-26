@@ -75,8 +75,10 @@ export async function authenticate(
   const token = bearerToken(request)
   if (!token) return json({ error: "Não autenticado" }, 401)
   const result = await verifyJwt(token, env)
-  if (!result.ok)
-    return json({ error: `Token inválido: ${result.reason}` }, 401)
+  if (!result.ok) {
+    console.warn("[artist-banners] token refused:", result.reason)
+    return json({ error: "Sessão expirada. Volta a iniciar sessão." }, 401)
+  }
   return { userId: result.sub, token }
 }
 

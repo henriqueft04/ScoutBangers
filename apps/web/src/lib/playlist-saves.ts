@@ -1,5 +1,5 @@
 import { removeCached } from "./storage"
-import { supabase } from "./supabase"
+import { hasLiveSession, supabase } from "./supabase"
 
 export const savedPlaylistsCacheKey = (userId: string) =>
   `scoutbangers:saved-playlists:${userId}`
@@ -36,10 +36,11 @@ export async function savePlaylist(playlistId: string): Promise<void> {
   if (!supabase) return
   const { data: session } = await supabase.auth.getSession()
   const user = session.session?.user
-  if (!user) return
-  await supabase
+  if (!user) throw new Error("no session")
+  const { error } = await supabase
     .from("playlist_saves")
     .insert({ user_id: user.id, playlist_id: playlistId })
+  if (error) throw error
   // The saved list is cached; drop it so the next visit refetches.
   removeCached(savedPlaylistsCacheKey(user.id))
 }
@@ -48,47 +49,49 @@ export async function unsavePlaylist(playlistId: string): Promise<void> {
   if (!supabase) return
   const { data: session } = await supabase.auth.getSession()
   const user = session.session?.user
-  if (!user) return
-  await supabase
+  if (!user) throw new Error("no session")
+  const { error } = await supabase
     .from("playlist_saves")
     .delete()
     .eq("user_id", user.id)
     .eq("playlist_id", playlistId)
+  if (error) throw error
   removeCached(savedPlaylistsCacheKey(user.id))
 }
 
+/** `null` when it can't be known: not signed in, or unreachable. */
 export async function isPlaylistSaved(
   playlistId: string
-): Promise<boolean> {
-  if (!supabase) return false
+): Promise<boolean | null> {
+  if (!supabase) return null
   const { data: session } = await supabase.auth.getSession()
   const user = session.session?.user
-  if (!user) return false
-  const { data } = await supabase
+  if (!user) return null
+  const { data, error } = await supabase
     .from("playlist_saves")
     .select("playlist_id")
     .eq("user_id", user.id)
     .eq("playlist_id", playlistId)
     .maybeSingle()
-  return Boolean(data)
+  return error ? null : Boolean(data)
 }
 
+/** `null` when it could not be read. */
 export async function playlistSaveCount(
   playlistId: string
-): Promise<number> {
-  if (!supabase) return 0
+): Promise<number | null> {
+  if (!supabase) return null
   const { data, error } = await supabase.rpc("playlist_save_count", {
     pid: playlistId,
   })
-  if (error || typeof data !== "number") return 0
-  return data
+  return error || typeof data !== "number" ? null : data
 }
 
 /** Returns `null` on failure, so an empty list really means "nothing saved". */
 export async function listSavedPlaylists(
   userId: string
 ): Promise<SavedPlaylistSummary[] | null> {
-  if (!supabase) return null
+  if (!supabase || !(await hasLiveSession())) return null
   const { data, error } = await supabase.rpc("saved_playlists_for_user", {
     uid: userId,
   })

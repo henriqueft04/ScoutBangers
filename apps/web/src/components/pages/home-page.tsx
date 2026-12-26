@@ -80,7 +80,8 @@ export function HomePage() {
   const [charts, setCharts] = React.useState<
     Partial<Record<ChartPeriod, ChartRow[]>>
   >(() => ({ week: peekChart("week"), all: peekChart("all") }))
-  const [rpcError, setRpcError] = React.useState<string | null>(null)
+  // The chart whose last request failed.
+  const [failed, setFailed] = React.useState<ChartPeriod | null>(null)
   const [limit, setLimit] = React.useState<10 | 15 | 20>(10)
   const wide = useWideLayout()
   // Tick changes when the playing song changes — used to refresh the chart
@@ -104,11 +105,12 @@ export function HomePage() {
       fetchChart(period).then(
         (rows) => {
           if (cancelled) return
-          setRpcError(null)
+          setFailed(null)
           keepChart(period, rows)
         },
-        (error: Error) => {
-          if (!cancelled) setRpcError(error.message)
+        (error: unknown) => {
+          console.warn("[top-songs]", error)
+          if (!cancelled) setFailed(period)
         },
       )
     }
@@ -148,7 +150,8 @@ export function HomePage() {
     [rows, byId],
   )
   const topLoading =
-    period !== "new" && supabaseConfigured && !rows && !rpcError
+    period !== "new" && supabaseConfigured && !rows && failed !== period
+  const chartFailed = !rows?.length && failed === period
 
   const newest: RankedSong[] = React.useMemo(
     () => newestFirst(songs).slice(0, 20),
@@ -161,6 +164,9 @@ export function HomePage() {
     // Nothing yet: wait for the chart rather than flashing the catalog with
     // zero plays and then swapping it for the real one.
     if (topLoading) return []
+    // No chart to be had (offline, say): the plain catalog, without ranks,
+    // beats an empty home page.
+    if (chartFailed) return songs.slice(0, 20)
     // A week nobody has listened in yet is empty — not the catalog dressed
     // up as a chart.
     if (period === "week" && supabaseConfigured) return []
@@ -169,7 +175,7 @@ export function HomePage() {
       playCount: 0,
       rank: index + 1,
     }))
-  }, [topForPeriod, topLoading, period, songs, newest])
+  }, [topForPeriod, topLoading, chartFailed, period, songs, newest])
 
   const display: RankedSong[] = React.useMemo(
     () => full.slice(0, limit),
@@ -207,7 +213,11 @@ export function HomePage() {
       <header className="flex flex-col gap-1">
         <div className="flex items-center justify-between">
           <h2 className="text-foreground text-xl font-semibold tracking-tight md:text-2xl">
-            {period === "new" ? "Novidades" : `Top ${limit}`}
+            {period === "new"
+              ? "Novidades"
+              : chartFailed
+                ? "Catálogo"
+                : `Top ${limit}`}
           </h2>
           <div role="group" aria-label="Período do top" className="flex gap-1">
             {PERIODS.map(({ value, label }) => (
@@ -232,7 +242,11 @@ export function HomePage() {
           </div>
         </div>
         <p className="text-muted-foreground text-sm">
-          {PERIODS.find((p) => p.value === period)?.caption}
+          {chartFailed
+            ? "Não foi possível carregar o top. A mostrar o catálogo."
+            : failed === period && topForPeriod?.length
+              ? "Sem dados novos. A mostrar o último top guardado."
+              : PERIODS.find((p) => p.value === period)?.caption}
         </p>
       </header>
 
@@ -246,7 +260,7 @@ export function HomePage() {
           message={
             period === "new"
               ? "Ainda não há músicas no catálogo."
-              : rpcError
+              : chartFailed
               ? "Não foi possível carregar o top. Tenta outra vez daqui a pouco."
               : !supabaseConfigured
               ? "A mostrar o catálogo. O top só fica ativo quando o Supabase estiver configurado."

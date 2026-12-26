@@ -7,7 +7,7 @@
  * originals over the wire — at 5000 users that would add up fast.
  */
 
-import { apiErrorMessage } from "./api-error"
+import { apiError, UserError } from "./api-error"
 import { getAccessToken } from "./auth-token"
 
 export const AVATAR_SIZE = 256
@@ -83,7 +83,7 @@ async function sendUpload(
     },
     body: blob,
   })
-  if (!response.ok) throw new Error(await apiErrorMessage(response))
+  if (!response.ok) throw await apiError(response)
   const payload = (await response.json()) as { url: string }
   return payload.url
 }
@@ -97,7 +97,7 @@ async function sendDelete(
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   })
-  if (!response.ok) throw new Error(await apiErrorMessage(response))
+  if (!response.ok) throw await apiError(response)
 }
 
 async function resizeToSquareJpeg(
@@ -135,7 +135,7 @@ async function resizeToRectJpeg(
   canvas.width = targetW
   canvas.height = targetH
   const ctx = canvas.getContext("2d")
-  if (!ctx) throw new Error("Não foi possível processar a imagem.")
+  if (!ctx) throw new UserError("Não foi possível processar a imagem.")
   ctx.imageSmoothingQuality = "high"
   ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, targetW, targetH)
   bitmap.close?.()

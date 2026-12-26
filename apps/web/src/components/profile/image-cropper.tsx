@@ -3,6 +3,7 @@ import { createPortal } from "react-dom"
 import { Loader2, ZoomIn, ZoomOut } from "lucide-react"
 
 import { Button } from "@workspace/ui/components/button"
+import { useDialogFocus } from "@/hooks/useDialogFocus"
 
 interface ImageCropperProps {
   /** The picked (or existing) image. */
@@ -234,16 +235,23 @@ export function ImageCropper({
     }
   }
 
+  const dialogRef = useDialogFocus<HTMLDivElement>(
+    true,
+    busy ? undefined : onCancel
+  )
+
   const ready = bitmap !== null && frame.w > 0
   const imgW = bitmap ? bitmap.width * scale : 0
   const imgH = bitmap ? bitmap.height * scale : 0
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[70] flex outline-none items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={busy ? undefined : onCancel}
     >
       <div

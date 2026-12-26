@@ -9,7 +9,7 @@ import { displayArtist, displayTitle } from "@/lib/song-display"
 import type { Song } from "@/lib/types"
 
 import type { SongCountRow } from "@/hooks/useStats"
-import { formatCount } from "@/lib/format"
+import { formatCount, playsWord } from "@/lib/format"
 import { RankNumber } from "./rank-number"
 
 interface TopSongsProps {
@@ -17,6 +17,8 @@ interface TopSongsProps {
   loading: boolean
   songsById: Map<string, Song>
   emptyMessage?: string
+  /** Rows to hold place for while loading: as many as were asked for. */
+  placeholders?: number
 }
 
 /**
@@ -29,11 +31,12 @@ export function TopSongs({
   loading,
   songsById,
   emptyMessage = "Sem reproduções neste período.",
+  placeholders = 10,
 }: TopSongsProps) {
   if (loading) {
     return (
       <ol className="flex flex-col gap-1">
-        {Array.from({ length: 5 }).map((_, i) => (
+        {Array.from({ length: placeholders }).map((_, i) => (
           <li
             key={i}
             className="bg-muted h-14 animate-pulse rounded-md"
@@ -141,9 +144,9 @@ function SongLeaderRow({ row, rank, max, song }: SongLeaderRowProps) {
           ) : null}
         </span>
         <span className="text-foreground shrink-0 text-sm tabular-nums">
-          {formatCount(row.play_count)}
-          <span className="text-muted-foreground sr-only ml-1 text-xs sm:not-sr-only">
-            reproduções
+          {formatCount(row.play_count)}{" "}
+          <span className="text-muted-foreground sr-only text-xs sm:not-sr-only">
+            {playsWord(row.play_count)}
           </span>
         </span>
         {playable ? (

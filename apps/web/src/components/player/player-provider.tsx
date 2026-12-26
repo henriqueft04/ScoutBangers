@@ -3,18 +3,28 @@ import * as React from "react"
 import { useSongs } from "@/hooks/useSongs"
 import { audioEngine, isIOS, type FadeHandle } from "@/lib/audio-engine"
 import { evictSong } from "@/lib/audio-cache"
-import { peekResolvedSrc, playbackUrl, streamUrl } from "@/lib/audio-url"
+import {
+  canPlayNow,
+  peekResolvedSrc,
+  playbackUrl,
+  resolveAudioSrc,
+  shouldStreamInstead,
+  streamUrl,
+} from "@/lib/audio-url"
 import {
   markInstrumentalBroken,
   setInstrumentalSongs,
   subscribeInstrumental,
 } from "@/lib/instrumental"
+import { nextSong } from "@/lib/next-song"
 import { playbackCursorIndex } from "@/lib/playback-cursor"
+import { leadDuration } from "@/lib/lead-duration"
 import { reportPlaybackDuration } from "@/lib/playback-duration"
 import { rememberSearch } from "@/lib/search-history"
 import { shufflePreservingCurrent } from "@/lib/shuffle"
 import { displayArtist, displayTitle } from "@/lib/song-display"
 import { getCached, setCached } from "@/lib/storage"
+import { toast } from "@/lib/toast"
 import {
   ensureTrackMetadata,
   getPictureDataUrl,
@@ -136,6 +146,12 @@ function playWithRetry(
   })
 }
 
+function offlineMessage(title: string | null): string {
+  return title
+    ? `Sem ligação à internet. Transfere "${title}" para a ouvir offline.`
+    : "Sem ligação à internet. Transfere as músicas para as ouvir offline."
+}
+
 /**
  * playWithRetry for decks the user may have moved on from: each retry
  * first checks `stillWanted`, so a deck that's no longer the one playing
@@ -172,27 +188,13 @@ function playGuarded(
  */
 const STALLED_TICKS_LIMIT = 4
 
-/**
- * Duration for deciding when to start the end-of-song crossfade.
- * canonicalDuration takes the larger of the tag and browser durations,
- * which is right for the progress bar, but when the browser
- * overestimates a VBR file the lead window never arrives: the song hits
- * `ended`, and on a locked Android phone the silent gap that follows is
- * when Chrome suspends audio. When the two agree within 15%, the tag
- * duration is the accurate one; otherwise fall back.
- */
-function leadDuration(audio: HTMLAudioElement, songId: string | null): number {
-  const meta = songId ? (peekTrackMetadata(songId)?.duration ?? 0) : 0
-  const browser = Number.isFinite(audio.duration) ? audio.duration : 0
-  if (
-    meta > 0 &&
-    browser > 0 &&
-    Math.abs(browser - meta) <= meta * 0.15 &&
-    meta > audio.currentTime
-  ) {
-    return meta
-  }
-  return canonicalDuration(audio, songId)
+/** See `leadDuration` in lib/lead-duration.ts. */
+function songLeadDuration(
+  audio: HTMLAudioElement,
+  songId: string | null
+): number {
+  const tag = songId ? (peekTrackMetadata(songId)?.duration ?? 0) : 0
+  return leadDuration(audio, tag, canonicalDuration(audio, songId))
 }
 
 /**
@@ -344,14 +346,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
    * cycle between dispatching SET_INDEX and the state ref updating.
    */
   const iosPreemptedRef = React.useRef<string | null>(null)
-  /**
-   * Song ids for which we've already tried the evict-and-retry-from-
-   * network recovery (see handleError below) this session. Prevents a
-   * genuinely broken stream from looping the recovery forever — once a
-   * song is in here, a second failure falls straight through to the
-   * normal error message instead of retrying again.
-   */
-  const cacheRecoveryAttemptedRef = React.useRef<Set<string>>(new Set())
 
   const [state, dispatch] = React.useReducer(
     playerReducer,
@@ -498,12 +492,17 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     // when the fresh list lands, so the index stays right.
     const sortedSongs = state.songs
     if (sortedSongs.length === 0) return
-    playbackRestoredRef.current = true
 
     // A shared link (?song=<id>) is about to start its own song. Restoring
     // the previous one here would load it into the same deck and queue a
     // seek to its old position, which the shared song would then inherit.
-    if (new URLSearchParams(window.location.search).has("song")) return
+    const sharedId = new URLSearchParams(window.location.search).get("song")
+    const shared = sortedSongs.some((s) => s.id === sharedId)
+    // Not in the cached list: the fresh one may still bring it.
+    if (sharedId && !shared && state.loading) return
+    playbackRestoredRef.current = true
+    // Or the user already started something while that list loaded.
+    if (shared || stateRef.current.currentIndex !== null) return
 
     const stored = getCached<PersistedPlayback>(PLAYBACK_KEY)
     if (!stored) return
@@ -512,12 +511,20 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
     const audio = deckARef.current
     if (!audio) return
-    seekWhenReady(audio, Math.max(0, stored.position))
-    audio.src = peekResolvedSrc(stored.songId)
-    audio.load()
     activeDeckRef.current = 0
     dispatch({ type: "SET_INDEX", index })
-  }, [state.songs, seekWhenReady])
+    // Look for the downloaded copy first: offline, the stream won't load.
+    void resolveAudioSrc(stored.songId).then(() => {
+      // The user already started something else.
+      if (audio.src) return
+      const wantsPlay = !audio.paused
+      seekWhenReady(audio, Math.max(0, stored.position))
+      audio.src = peekResolvedSrc(stored.songId)
+      audio.load()
+      // load() pauses; keep a play pressed in the meantime.
+      if (wantsPlay) void audio.play().catch(() => {})
+    })
+  }, [state.songs, state.loading, seekWhenReady])
 
   // Eager prefetch was hammering the proxy on cold load and competing
   // with the active stream's range requests on the same origin pool —
@@ -614,48 +621,42 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       const s = stateRef.current
       if (s.songs.length === 0) return null
 
-      // Forward navigation: user queue takes priority over natural next.
-      if (direction === 1 && s.userQueue.length > 0) {
-        const head = s.userQueue[0]
-        if (head) {
-          const idx = s.songs.findIndex((song) => song.id === head.songId)
-          if (idx !== -1) return { index: idx, fromQueue: true }
-        }
-      }
-
       if (auto && s.repeat === "one" && s.currentIndex !== null) {
         return { index: s.currentIndex }
       }
 
-      // Walk playbackList based on the current song's position there.
-      const list = s.playbackList.length > 0
-        ? s.playbackList
-        : s.songs.map((song) => song.id)
-      if (list.length === 0) return null
-
-      // Anchor on the natural-sequence cursor, NOT the current song
-      // directly. They're the same thing after normal next()/prev()/
-      // auto-advance, but diverge the moment a queued song is playing —
-      // using currentSongId here would walk forward from the queued
-      // song's own (unrelated, or nonexistent) position in `list`
-      // instead of resuming where the natural sequence actually left off.
-      const here = playbackCursorIndex(list, s.playbackCursorId)
-      let next = here + direction
-      if (next >= list.length) {
-        if (s.repeat === "all") next = 0
-        else return null
-      } else if (next < 0) {
-        next = list.length - 1
-      }
-
-      const nextSongId = list[next]
-      if (!nextSongId) return null
-      const idx = s.songs.findIndex((song) => song.id === nextSongId)
-      if (idx === -1) return null
-      return { index: idx }
+      const indexById = new Map(s.songs.map((song, i) => [song.id, i]))
+      const next = nextSong(
+        {
+          list:
+            s.playbackList.length > 0
+              ? s.playbackList
+              : s.songs.map((song) => song.id),
+          // The natural-sequence cursor, NOT the current song directly.
+          // They're the same thing after normal next()/prev()/auto-advance,
+          // but diverge the moment a queued song is playing — walking from
+          // that song would start at its own (unrelated, or nonexistent)
+          // position instead of where the natural sequence left off.
+          cursorId: s.playbackCursorId,
+          queue: s.userQueue,
+          repeatAll: s.repeat === "all",
+        },
+        direction,
+        // Only skip by ourselves: a song the user asks for gets its error.
+        (id) => indexById.has(id) && (!auto || canPlayNow(id))
+      )
+      if (!next) return null
+      return { index: indexById.get(next.songId)!, fromQueue: next.fromQueue }
     },
     []
   )
+
+  // What to start before the current song ends. Null when that is the same
+  // song again: it has to play to its end first (`handleEnded` restarts it).
+  const computeEarlyAdvance = React.useCallback(() => {
+    const advance = computeAdvance(1, true)
+    return advance?.index === stateRef.current.currentIndex ? null : advance
+  }, [computeAdvance])
 
   // Drop a song from the user queue. Called whenever a song actually starts
   // playing — keeps the displayed queue consistent with what's left to play
@@ -708,7 +709,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           if (!stillWanted()) return
           dispatch({
             type: "PLAYBACK_ERROR",
-            message: `Não foi possível continuar com "${song.title}". Toca em play para continuar.`,
+            message: navigator.onLine
+              ? `Não foi possível continuar com "${song.title}". Toca em play para continuar.`
+              : offlineMessage(song.title),
           })
         })
         .finally(() => onSettled?.())
@@ -716,7 +719,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     [getDeck]
   )
 
-  const playIndex = React.useCallback(
+  const startIndex = React.useCallback(
     (
       index: number,
       opts: { crossfade?: boolean; fromQueue?: boolean; queueIndex?: number } = {}
@@ -803,23 +806,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           /* some iOS versions throw on seek before metadata loads */
         }
         audioEngine.setVolume(active, userTargetVolume())
-        void playWithRetry(active)
-          .catch((err: unknown) => {
-            // Every retry failed — this is no longer a transient iOS
-            // hiccup. Surface it instead of leaving playback silently
-            // paused with no way for the user to tell what happened;
-            // PLAYBACK_ERROR implies isPlaying:false in the reducer.
-            debugWarn("[player] ios same-deck play rejected after retries", err)
-            dispatch({
-              type: "PLAYBACK_ERROR",
-              message: song
-                ? `Não foi possível retomar "${song.title}" automaticamente. Toca em play para continuar.`
-                : "A reprodução foi interrompida. Toca em play para continuar.",
-            })
-          })
-          .finally(() => {
-            switchingSrcRef.current = false
-          })
+        startDeck(active, song, () => {
+          switchingSrcRef.current = false
+        })
         dispatch({ type: "SET_INDEX", index, fromQueue: Boolean(opts.fromQueue) })
         dispatch({ type: "TIME", position: 0 })
         dispatch({ type: "PLAYBACK_ERROR", message: null })
@@ -958,6 +947,34 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     [getDeck, userTargetVolume, cancelFades, setFade, consumeQueueSong, startDeck]
   )
 
+  /**
+   * Right after the app opens, the song's downloaded copy may not have been
+   * looked for yet (see `preResolveAudioSrcs`). The stream starts within the
+   * tap, because iOS allows nothing later, and gives way to the copy.
+   */
+  const playIndex = React.useCallback(
+    (index: number, opts?: Parameters<typeof startIndex>[1]) => {
+      startIndex(index, opts)
+      const song = stateRef.current.songs[index]
+      const audio = getDeck(activeDeckRef.current)
+      if (!song || !audio) return
+      const stream = playbackUrl(song.id)
+      if (audio.src !== stream) return
+      const token = playTokenRef.current
+      void resolveAudioSrc(song.id).then(() => {
+        const src = peekResolvedSrc(song.id)
+        // Not downloaded, no longer this song, or already playing.
+        if (src === stream || audio.src !== stream || audio.currentTime > 0) {
+          return
+        }
+        audio.src = src
+        // Paused meanwhile: it waits for the user's play.
+        if (playTokenRef.current === token) startDeck(audio, song)
+      })
+    },
+    [startIndex, getDeck, startDeck]
+  )
+
   const handleEnded = React.useCallback(() => {
     debugLog("[player] handleEnded fired", {
       crossfadeArmed: crossfadeArmedRef.current,
@@ -991,11 +1008,17 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       }
       return
     }
-    const advance = computeAdvance(1, true)
+    // Offline with nothing else downloaded: go to the next song anyway, so
+    // its error says why the music stopped.
+    const advance = computeAdvance(1, true) ?? computeAdvance(1, false)
     if (advance) {
       // Record the preempt lock here too so any ghost ended that
       // arrives after we kick off the next song is ignored.
-      if (IS_IOS && currentSongId !== null) {
+      if (
+        IS_IOS &&
+        currentSongId !== null &&
+        advance.index !== s.currentIndex
+      ) {
         iosPreemptedRef.current = currentSongId
       }
       playIndex(advance.index, { fromQueue: advance.fromQueue })
@@ -1098,10 +1121,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           !IS_IOS &&
           !crossfadeArmedRef.current &&
           stateRef.current.repeat !== "one" &&
-          leadDuration(audio, activeSongId) - audio.currentTime <=
+          songLeadDuration(audio, activeSongId) - audio.currentTime <=
             CROSSFADE_LEAD_SECONDS
         ) {
-          const advance = computeAdvance(1, true)
+          const advance = computeEarlyAdvance()
           if (advance) {
             crossfadeArmedRef.current = true
             playIndex(advance.index, { crossfade: true, fromQueue: advance.fromQueue })
@@ -1150,48 +1173,47 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         // a wrong Content-Type (see workers/drive-sync's resolveContentType)
         // so WebKit refuses to decode the Blob even though the exact same
         // bytes stream fine over the network. Rather than show an error
-        // and expect the user to find Settings → clear downloads, do that
-        // automatically: drop the bad cache entry and retry once from the
-        // network. Guarded per-song so a genuinely broken stream falls
-        // through to the normal error message on the second failure
-        // instead of retrying forever.
-        if (
-          songId &&
-          (err?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED ||
-            err?.code === MediaError.MEDIA_ERR_DECODE) &&
-          audio.currentSrc.startsWith("blob:") &&
-          !cacheRecoveryAttemptedRef.current.has(songId)
-        ) {
-          cacheRecoveryAttemptedRef.current.add(songId)
+        // and expect the user to find Settings → clear downloads, retry
+        // from the network, and drop the local copy only once that plays:
+        // it may be the only one the user has. A failed retry isn't a
+        // `blob:` anymore, so it falls through to the message below.
+        if (songId && shouldStreamInstead(audio.currentSrc, err?.code)) {
           debugWarn(
-            "[player] cached copy failed to decode — evicting and retrying from network",
+            "[player] cached copy failed to decode — retrying from network",
             { songId, code: err?.code }
           )
-          void evictSong(songId).then(() => {
-            // Bail if the user has since moved on to a different song.
-            const cur = stateRef.current
-            if (
-              cur.currentIndex === null ||
-              cur.songs[cur.currentIndex]?.id !== songId
-            ) {
-              return
-            }
-            switchingSrcRef.current = true
-            audio.src = streamUrl(songId)
-            try {
-              audio.currentTime = 0
-            } catch {
-              /* some browsers throw on seek before metadata loads */
-            }
-            playWithRetry(audio)
-              .catch(() => {
-                /* genuine failure — the error event this triggers falls
-                 * through to the normal message below (guard is armed) */
-              })
-              .finally(() => {
-                switchingSrcRef.current = false
-              })
-          })
+          // The query string makes the service worker miss the bad copy.
+          const networkSrc = `${streamUrl(songId)}?retry`
+          const badCopy = audio.currentSrc
+          const token = playTokenRef.current
+          audio.src = networkSrc
+          audio.addEventListener(
+            "playing",
+            () => {
+              // A new download may have replaced the bad copy meanwhile.
+              if (
+                audio.src === networkSrc &&
+                peekResolvedSrc(songId) === badCopy
+              ) {
+                void evictSong(songId)
+              }
+            },
+            { once: true }
+          )
+          // Loaded but not started: it waits for the user's play.
+          if (!s.isPlaying) return
+          switchingSrcRef.current = true
+          // Not after a pause or another song.
+          playGuarded(
+            audio,
+            () => playTokenRef.current === token && audio.src === networkSrc
+          )
+            .catch(() => {
+              /* genuine failure — the error event shows the message */
+            })
+            .finally(() => {
+              switchingSrcRef.current = false
+            })
           return
         }
 
@@ -1202,9 +1224,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         ) {
           dispatch({
             type: "PLAYBACK_ERROR",
-            message: songName
-              ? `Sem ligação à internet. Transfere "${songName}" para a ouvir offline.`
-              : "Sem ligação à internet. Transfere as músicas para as ouvir offline.",
+            message: offlineMessage(songName),
           })
           return
         }
@@ -1221,7 +1241,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
               : err.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
                 ? "formato não suportado"
                 : `código ${err.code}`
-        const detail = err.message ? `${codeName} — ${err.message}` : codeName
         console.error("[player] audio error", {
           deck: deckId,
           code: err.code,
@@ -1232,8 +1251,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         dispatch({
           type: "PLAYBACK_ERROR",
           message: songName
-            ? `Não foi possível reproduzir "${songName}": ${detail}`
-            : `Reprodução falhou: ${detail}`,
+            ? `Não foi possível reproduzir "${songName}": ${codeName}`
+            : `Reprodução falhou: ${codeName}`,
         })
       }
 
@@ -1259,7 +1278,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     return () => {
       for (const fn of cleanups) fn()
     }
-  }, [computeAdvance, getDeck, handleEnded, playIndex])
+  }, [computeAdvance, computeEarlyAdvance, getDeck, handleEnded, playIndex])
 
   // ---- Resume from background: rescue stalled fades --------------------
   // If a crossfade started just before the page got hidden, rAF was
@@ -1339,7 +1358,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           iosPreemptedRef.current !== currentSongId &&
           ((actuallyPlaying && longEnough && endsSoon) || active.ended)
         if (shouldAdvance) {
-          const advance = computeAdvance(1, true)
+          const advance = computeEarlyAdvance()
           if (advance) {
             debugLog("[player] ios preempt fire", {
               remaining:
@@ -1382,7 +1401,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
       const leadEndsSoon =
         actuallyPlaying &&
-        leadDuration(active, activeSongId) - active.currentTime <=
+        songLeadDuration(active, activeSongId) - active.currentTime <=
           CROSSFADE_LEAD_SECONDS
 
       // Non-iOS crossfade trigger that survives backgrounded throttling.
@@ -1395,7 +1414,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         stateRef.current.repeat !== "one" &&
         (leadEndsSoon || active.ended)
       ) {
-        const advance = computeAdvance(1, true)
+        const advance = computeEarlyAdvance()
         if (advance) {
           debugLog("[player] interval-crossfade fire", {
             remaining:
@@ -1411,7 +1430,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       }
     }, 1000)
     return () => clearInterval(interval)
-  }, [getDeck, computeAdvance, playIndex])
+  }, [getDeck, computeEarlyAdvance, playIndex])
 
   // ---- Public actions --------------------------------------------------
 
@@ -1477,12 +1496,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   // Auto-play a song shared via ?song=<id> in the URL.
   React.useEffect(() => {
-    if (sharedSongHandled.current || loading || songs.length === 0) return
+    if (sharedSongHandled.current) return
     const params = new URLSearchParams(window.location.search)
     const id = params.get("song")
     if (!id) return
+    // The list the player holds, which play() indexes: sorted, and one
+    // render behind `songs`.
+    const index = state.songs.findIndex((s) => s.id === id)
+    if (index === -1 && (state.loading || state.songs.length === 0)) return
     sharedSongHandled.current = true
-    const index = songs.findIndex((s) => s.id === id)
     if (index !== -1) {
       play(index)
       // Opening a link is not a user gesture, so the browser may refuse
@@ -1507,11 +1529,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
         events.forEach((e) => document.addEventListener(e, resume, true))
       }, 800)
+    } else {
+      toast("Esta música já não está disponível", undefined, { tone: "error" })
     }
     const url = new URL(window.location.href)
     url.searchParams.delete("song")
     window.history.replaceState(null, "", url.pathname + (url.search || ""))
-  }, [songs, loading, play, getDeck])
+  }, [state.songs, state.loading, play, getDeck])
 
   const toggle = React.useCallback(() => {
     audioEngine.start()
@@ -1530,6 +1554,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     } else {
       cancelFades()
       playTokenRef.current += 1
+      // Even while the song is still loading, this pause counts.
+      switchingSrcRef.current = false
       active.pause()
       // If a crossfade was in progress the idle deck is also playing — pause it too.
       idle?.pause()

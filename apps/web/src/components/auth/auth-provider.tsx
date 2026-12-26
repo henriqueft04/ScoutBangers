@@ -1,12 +1,16 @@
 import * as React from "react"
-import type { User } from "@supabase/supabase-js"
+import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js"
 
 import {
   AuthContext,
   type AuthContextValue,
   type AuthState,
 } from "@/hooks/auth-context"
-import { supabase } from "@/lib/supabase"
+import { clearPlaylistCaches, removeCached } from "@/lib/storage"
+import { keepPlaylistsOffline } from "@/lib/offline-playlists"
+import { readStoredSession } from "@/lib/stored-session"
+import { authStorageKey, supabase } from "@/lib/supabase"
+import { authErrorMessage } from "@/lib/auth-errors"
 
 /**
  * Wraps the app so any descendant can read auth state via {@link useAuth}.
@@ -18,20 +22,27 @@ import { supabase } from "@/lib/supabase"
  * error so call sites can render disabled UI.
  */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = React.useState<AuthState>(() => ({
-    session: null,
-    user: null,
-    profile: null,
-    loading: supabase !== null,
-  }))
+  // Start from the session saved on the device: with an expired token and no
+  // network, supabase-js takes most of a minute to answer, and answers "none".
+  const [state, setState] = React.useState<AuthState>(() => {
+    const session = supabase ? readStoredSession(authStorageKey) : null
+    return {
+      session,
+      user: session?.user ?? null,
+      profile: null,
+      loading: supabase !== null && !session,
+    }
+  })
 
   const loadProfile = React.useCallback(async (user: User) => {
     if (!supabase) return null
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("profiles")
       .select("*")
       .eq("id", user.id)
       .maybeSingle()
+    // Unknown, not "none": callers keep the profile they have.
+    if (error) return undefined
     return data ?? null
   }, [])
 
@@ -39,27 +50,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return
     let cancelled = false
 
-    const handleSession = (session: Awaited<
-      ReturnType<NonNullable<typeof supabase>["auth"]["getSession"]>
-    >["data"]["session"]) => {
+    const handleSession = (event: AuthChangeEvent, session: Session | null) => {
       if (cancelled) return
+      // "No session" while one is still saved means the refresh couldn't
+      // reach the server, not that the user signed out.
+      if (!session && event !== "SIGNED_OUT" && readStoredSession(authStorageKey)) {
+        return
+      }
+      if (event === "SIGNED_OUT") clearPlaylistCaches()
       const user = session?.user ?? null
       // Render immediately with what we know — don't block UI on profile.
-      setState({ session, user, profile: null, loading: false })
+      setState((prev) => ({
+        session,
+        user,
+        profile: user && prev.user?.id === user.id ? prev.profile : null,
+        loading: false,
+      }))
       if (user) {
+        keepPlaylistsOffline()
         void loadProfile(user).then((profile) => {
-          if (!cancelled) {
-            setState((prev) => ({ ...prev, profile }))
+          if (!cancelled && profile !== undefined) {
+            setState((prev) =>
+              prev.user?.id === user.id ? { ...prev, profile } : prev
+            )
           }
         })
       }
     }
 
-    void supabase.auth.getSession().then(({ data }) => handleSession(data.session))
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => handleSession("INITIAL_SESSION", data.session))
 
-    const { data: subscription } = supabase.auth.onAuthStateChange(
-      (_event, session) => handleSession(session)
-    )
+    const { data: subscription } =
+      supabase.auth.onAuthStateChange(handleSession)
 
     return () => {
       cancelled = true
@@ -69,17 +93,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = React.useCallback(async () => {
     if (!supabase) throw new Error("Supabase não está configurado")
-    await supabase.auth.signInWithOAuth({
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: window.location.origin },
     })
+    if (error) throw error
   }, [])
+
+  // Settles when the last sign-out is over: it ends by deleting whatever
+  // session is saved, so a new one mustn't start before that.
+  const signingOut = React.useRef<Promise<void>>(Promise.resolve())
 
   const signInWithEmail = React.useCallback(
     async (email: string, password: string) => {
       if (!supabase) return { error: "Supabase não está configurado" }
+      await signingOut.current
       const { error } = await supabase.auth.signInWithPassword({ email, password })
-      return { error: error?.message ?? null }
+      return {
+        error: error
+          ? authErrorMessage(error, "Não foi possível iniciar sessão. Tenta outra vez.")
+          : null,
+      }
     },
     []
   )
@@ -87,25 +121,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signUpWithEmail = React.useCallback(
     async (email: string, password: string, displayName?: string) => {
       if (!supabase) return { error: "Supabase não está configurado" }
+      await signingOut.current
       const { error } = await supabase.auth.signUp({
         email,
         password,
         options: { data: displayName ? { name: displayName } : undefined },
       })
-      return { error: error?.message ?? null }
+      return {
+        error: error
+          ? authErrorMessage(error, "Não foi possível criar a conta. Tenta outra vez.")
+          : null,
+      }
     },
     []
   )
 
   const signOut = React.useCallback(async () => {
     if (!supabase) return
-    await supabase.auth.signOut()
+    const forgetSession = () => {
+      removeCached(authStorageKey)
+      clearPlaylistCaches()
+      setState({ session: null, user: null, profile: null, loading: false })
+    }
+    // supabase-js keeps the session when it can't reach the server, and
+    // can take most of a minute to find that out: don't hold the user to
+    // it. It still runs in the background, to tell the other tabs.
+    const timer = window.setTimeout(forgetSession, navigator.onLine ? 5000 : 0)
+    signingOut.current = supabase.auth
+      .signOut()
+      .then(({ error }) => {
+        if (error) forgetSession()
+      }, forgetSession)
+      .finally(() => window.clearTimeout(timer))
+    await signingOut.current
   }, [])
 
   const refreshProfile = React.useCallback(async () => {
     if (!state.user) return
     const profile = await loadProfile(state.user)
-    setState((prev) => ({ ...prev, profile }))
+    if (profile !== undefined) setState((prev) => ({ ...prev, profile }))
   }, [state.user, loadProfile])
 
   const value = React.useMemo<AuthContextValue>(

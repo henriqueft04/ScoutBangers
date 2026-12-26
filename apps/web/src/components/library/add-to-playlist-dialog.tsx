@@ -7,6 +7,7 @@ import { BottomSheet } from "@/components/common/bottom-sheet"
 import { useAuth } from "@/hooks/useAuth"
 import { useFavorites } from "@/hooks/useFavorites"
 import { friendlyError } from "@/lib/api-error"
+import { keepPlaylistsOffline } from "@/lib/offline-playlists"
 import { FAVORITES_PLAYLIST_NAME, playlistDisplayName } from "@/lib/playlist-saves"
 import { supabase } from "@/lib/supabase"
 
@@ -76,7 +77,7 @@ export function AddToPlaylistDialog({
         .order("created_at", { ascending: true })
       if (cancelled) return
       if (listsErr) {
-        setError(listsErr.message)
+        setError(friendlyError(listsErr, "Não foi possível carregar as playlists."))
         return
       }
       const ids = (lists ?? []).map((p) => p.id)
@@ -138,7 +139,10 @@ export function AddToPlaylistDialog({
     // immediately across the rest of the app.
     if (isFavorites) {
       setBusyId(playlistId)
-      await toggleFavorite(songId)
+      if (!(await toggleFavorite(songId))) {
+        setBusyId(null)
+        return
+      }
       setPlaylists((prev) =>
         prev
           ? prev.map((p) =>
@@ -177,6 +181,7 @@ export function AddToPlaylistDialog({
         return
       }
     }
+    keepPlaylistsOffline()
     setPlaylists((prev) =>
       prev
         ? prev.map((p) =>
@@ -203,7 +208,7 @@ export function AddToPlaylistDialog({
       .select("id, name")
       .single()
     if (createErr || !created) {
-      setError(createErr?.message ?? "Não foi possível criar a playlist")
+      setError(friendlyError(createErr, "Não foi possível criar a playlist."))
       setCreatingBusy(false)
       return
     }
@@ -215,8 +220,10 @@ export function AddToPlaylistDialog({
       song_id: songId,
       position,
     })
+    // The playlist exists even if its first song was refused.
+    keepPlaylistsOffline()
     if (addErr) {
-      setError(addErr.message)
+      setError(friendlyError(addErr, "Não foi possível adicionar a música à playlist."))
       setCreatingBusy(false)
       return
     }
@@ -334,12 +341,12 @@ export function AddToPlaylistDialog({
                         <Heart
                           className={
                             playlist.alreadyContains
-                              ? "text-primary size-4 fill-current"
-                              : "text-muted-foreground size-4"
+                              ? "text-primary size-4 shrink-0 fill-current"
+                              : "text-muted-foreground size-4 shrink-0"
                           }
                         />
                       ) : (
-                        <ListPlus className="text-muted-foreground size-4" />
+                        <ListPlus className="text-muted-foreground size-4 shrink-0" />
                       )}
                       <span className="truncate">
                         {playlistDisplayName(playlist.name)}

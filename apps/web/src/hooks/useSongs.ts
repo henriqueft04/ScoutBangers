@@ -5,6 +5,7 @@ import { refreshStaleDownloads } from "@/lib/audio-cache"
 import { preResolveAudioSrcs } from "@/lib/audio-url"
 import { getCached, getStaleCached, setCached } from "@/lib/storage"
 import type { Song } from "@/lib/types"
+import { friendlyError } from "@/lib/api-error"
 
 const CACHE_KEY = "scoutbangers:songs"
 const CACHE_TTL_MS = 5 * 60 * 1000
@@ -60,9 +61,6 @@ export function useSongs(): UseSongsResult {
         if (cancelled) return
         setCached(CACHE_KEY, fresh, CACHE_TTL_MS)
         setState({ songs: fresh, loading: false, error: null })
-        // Pre-resolve blob URLs for downloaded songs so the player can use
-        // them immediately without relying on SW interception (critical on iOS).
-        void preResolveAudioSrcs(fresh.map((s) => s.id))
         // Refresh any downloaded songs whose R2 bytes changed (new
         // thumbnail, retag, etc.). Evicting stale audio triggers
         // evictTrackMetadata so metadata re-parses from fresh bytes.
@@ -71,25 +69,29 @@ export function useSongs(): UseSongsResult {
       })
       .catch((error: unknown) => {
         if (cancelled) return
+        const message = friendlyError(
+          error,
+          "Não foi possível carregar as músicas."
+        )
         setState((prev) => ({
           songs: prev.songs,
           loading: false,
           // If we have cached songs, hide the error — the list is still
           // usable. Only surface an error when we have nothing to show.
-          error:
-            prev.songs.length > 0
-              ? null
-              : !navigator.onLine
-                ? "Sem ligação à internet."
-                : error instanceof Error
-                  ? error.message
-                  : "Erro desconhecido",
+          error: prev.songs.length > 0 ? null : message,
         }))
       })
     return () => {
       cancelled = true
     }
   }, [bustToken])
+
+  // Pre-resolve blob URLs for downloaded songs so the player can use them
+  // immediately without relying on SW interception (critical on iOS). For the
+  // cached list too: offline, it is the only one there will be.
+  React.useEffect(() => {
+    void preResolveAudioSrcs(state.songs.map((s) => s.id))
+  }, [state.songs])
 
   const reload = React.useCallback(() => {
     setBustToken((n) => n + 1)

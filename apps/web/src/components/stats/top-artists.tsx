@@ -1,27 +1,30 @@
 import { Link } from "react-router-dom"
 
 import type { ArtistRow } from "@/hooks/useStats"
-import { formatCount } from "@/lib/format"
+import { formatCount, playsWord } from "@/lib/format"
 import { RankNumber } from "./rank-number"
 
 interface TopArtistsProps {
   rows: ArtistRow[] | null
   loading: boolean
   emptyMessage?: string
+  /** Rows to hold place for while loading: as many as were asked for. */
+  placeholders?: number
 }
 
 export function TopArtists({
   rows,
   loading,
   emptyMessage = "Ainda sem dados de artistas.",
+  placeholders = 10,
 }: TopArtistsProps) {
   if (loading) {
     return (
       <ol className="flex flex-col gap-1">
-        {Array.from({ length: 5 }).map((_, i) => (
+        {Array.from({ length: placeholders }).map((_, i) => (
           <li
             key={i}
-            className="bg-muted h-10 animate-pulse rounded-md"
+            className="bg-muted h-9 animate-pulse rounded-md"
             aria-hidden
           />
         ))}
@@ -62,9 +65,9 @@ export function TopArtists({
                 {row.artist}
               </span>
               <span className="text-foreground shrink-0 text-sm tabular-nums">
-                {formatCount(row.play_count)}
-                <span className="text-muted-foreground sr-only ml-1 text-xs sm:not-sr-only">
-                  reproduções
+                {formatCount(row.play_count)}{" "}
+                <span className="text-muted-foreground sr-only text-xs sm:not-sr-only">
+                  {playsWord(row.play_count)}
                 </span>
               </span>
             </Link>

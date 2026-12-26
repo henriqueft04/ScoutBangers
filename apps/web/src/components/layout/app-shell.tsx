@@ -114,6 +114,19 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <div className="bg-background text-foreground flex min-h-svh flex-col">
+      <a
+        href="#conteudo"
+        // Nowhere to skip to while something covers or replaces the page.
+        inert={fullscreen || desktopPanel === "lyrics"}
+        onClick={(event) => {
+          // Focus only: the hash would add a step to the browser's history.
+          event.preventDefault()
+          document.getElementById("conteudo")?.focus()
+        }}
+        className="bg-primary text-primary-foreground sr-only z-50 rounded-md px-4 py-2 text-sm font-semibold focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Saltar para o conteúdo
+      </a>
       {/* Behind the fullscreen player the page is out of reach: no tab
           stops, no screen-reader browsing into it. */}
       <div
@@ -134,7 +147,11 @@ export function AppShell({ children }: AppShellProps) {
             <>
               <Header />
               <NewSongsBanner />
-              <main className="flex-1 pb-2">{children}</main>
+              <main
+                id="conteudo"
+                tabIndex={-1}
+                className="flex-1 pb-2 outline-none lg:pb-28"
+              >{children}</main>
             </>
           )}
         </div>
@@ -145,7 +162,9 @@ export function AppShell({ children }: AppShellProps) {
           onOpenQueue={openQueue}
         />
       </div>
-      <div className="sticky inset-x-0 bottom-0 z-20" inert={fullscreen}>
+      {/* Fixed at lg+: in flow, its height would push the full-height side
+          rails up at the end of the page. */}
+      <div className="sticky inset-x-0 bottom-0 z-20 lg:fixed" inert={fullscreen}>
         <PlayerBar
           onExpand={open}
           onOpenQueue={openQueue}

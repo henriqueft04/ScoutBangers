@@ -7,7 +7,6 @@ import { formatBytes } from "@/lib/format"
 
 interface OfflineDownloadProgressBarProps {
   progress: OfflineDownloadProgress
-  targetBytes: number
   onCancel: () => void
   className?: string
 }
@@ -20,12 +19,11 @@ interface OfflineDownloadProgressBarProps {
  */
 export function OfflineDownloadProgressBar({
   progress,
-  targetBytes,
   onCancel,
   className,
 }: OfflineDownloadProgressBarProps) {
   const doneBytes = progress.cumulativeBytes + progress.receivedBytes
-  const pct = Math.min(100, (doneBytes / Math.max(1, targetBytes)) * 100)
+  const pct = Math.min(100, (doneBytes / Math.max(1, progress.runBytes)) * 100)
 
   return (
     <div className={className ? `flex flex-col gap-2 ${className}` : "flex flex-col gap-2"}>
@@ -39,7 +37,7 @@ export function OfflineDownloadProgressBar({
         </span>
       </div>
       <div className="text-muted-foreground text-xs tabular-nums">
-        {formatBytes(doneBytes)} / {formatBytes(targetBytes)}
+        {formatBytes(doneBytes)} / {formatBytes(progress.runBytes)}
       </div>
       <div className="bg-muted h-1.5 w-full overflow-hidden rounded-full">
         <div

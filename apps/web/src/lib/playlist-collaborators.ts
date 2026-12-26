@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase"
+import { friendlyError } from "./api-error"
 
 export interface Collaborator {
   userId: string
@@ -49,7 +50,9 @@ export async function inviteCollaborator(
     pid: playlistId,
     uid: userId,
   })
-  return error ? error.message : null
+  return error
+    ? friendlyError(error, "Não foi possível enviar o convite.")
+    : null
 }
 
 /** Owner removing someone, or a collaborator leaving. Returns an error message or `null`. */
@@ -62,7 +65,7 @@ export async function removeCollaborator(
     .from("playlist_collaborators")
     .delete()
     .match({ playlist_id: playlistId, user_id: userId })
-  return error ? error.message : null
+  return error ? friendlyError(error, "Não foi possível remover a pessoa.") : null
 }
 
 /** Returns `null` on failure. */
@@ -89,7 +92,9 @@ export async function respondToInvite(
     pid: playlistId,
     accept,
   })
-  return error ? error.message : null
+  return error
+    ? friendlyError(error, "Não foi possível responder ao convite.")
+    : null
 }
 
 /** People whose name matches `query` (accent-insensitive), for the invite search. */
