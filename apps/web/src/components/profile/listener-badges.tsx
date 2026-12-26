@@ -6,6 +6,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import type { BadgeCounts } from "@/hooks/useUserBadges"
 import { supabase } from "@/lib/supabase"
+import { useDialogFocus } from "@/hooks/useDialogFocus"
 
 interface ListenerBadgesProps {
   userId: string | null | undefined
@@ -97,7 +98,6 @@ export function ListenerBadges({ userId, counts }: ListenerBadgesProps) {
             type="button"
             onClick={() => setUploadsModalOpen(true)}
             className="border-border bg-card hover:bg-accent/40 flex items-center gap-2 rounded-full border px-3 py-1.5 transition-colors"
-            aria-label="Ver informação sobre badge de uploads"
           >
             <Music className="size-4 text-primary" />
             <span className="text-foreground text-sm font-medium tabular-nums">
@@ -120,7 +120,7 @@ export function ListenerBadges({ userId, counts }: ListenerBadgesProps) {
                 type="button"
                 onClick={() => setOpenTier(tier)}
                 className="border-border bg-card hover:bg-accent/40 flex w-full items-center justify-center gap-1.5 rounded-full border px-2 py-1.5 transition-[background-color,transform] duration-150 active:scale-[0.97]"
-                aria-label={`Ver semanas do ${tier.label}`}
+                aria-label={`${tier.count}× ${tier.rank}.º lugar, ver semanas`}
               >
                 {tier.rank === 1 ? (
                   <Trophy className={cn("size-4", tier.color)} />
@@ -152,20 +152,16 @@ export function ListenerBadges({ userId, counts }: ListenerBadgesProps) {
 }
 
 function UploadsInfoModal({ count, onClose }: { count: number; onClose: () => void }) {
-  React.useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
-    }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [onClose])
+  const dialogRef = useDialogFocus<HTMLDivElement>(true, onClose)
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Informação de Uploads"
-      className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
+      className="bg-background/80 fixed inset-0 z-50 flex outline-none items-center justify-center p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
@@ -191,7 +187,7 @@ function UploadsInfoModal({ count, onClose }: { count: number; onClose: () => vo
 
         <div className="px-6 pb-6 pt-2">
           <p className="text-muted-foreground text-sm leading-relaxed">
-            Esta distinção é atribuída pelo número de músicas que submeteste e que foram posteriormente aprovadas por um administrador para integrar o catálogo oficial da plataforma.
+            Conta as músicas enviadas que um administrador aprovou e que já fazem parte do ScoutBangers.
           </p>
         </div>
       </div>
@@ -207,6 +203,7 @@ interface BadgeWeeksModalProps {
 }
 
 function BadgeWeeksModal({ userId, tier, onClose }: BadgeWeeksModalProps) {
+  const dialogRef = useDialogFocus<HTMLDivElement>(tier !== null, onClose)
   const [weeks, setWeeks] = React.useState<WeekRow[] | null>(null)
   const [failed, setFailed] = React.useState(false)
 
@@ -229,23 +226,17 @@ function BadgeWeeksModal({ userId, tier, onClose }: BadgeWeeksModalProps) {
     }
   }, [tier, userId])
 
-  React.useEffect(() => {
-    if (!tier) return
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
-    }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [tier, onClose])
 
   if (!tier) return null
 
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Semanas de ${tier.label}`}
-      className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
+      className="bg-background/80 fixed inset-0 z-50 flex outline-none items-center justify-center p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div

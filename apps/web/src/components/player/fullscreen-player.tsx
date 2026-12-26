@@ -54,6 +54,7 @@ import { ProgressBar } from "./progress-bar"
 import { QueuePanel } from "./queue-panel"
 import { QueueToggleButton } from "./queue-toggle-button"
 import { VolumeControl } from "./volume-control"
+import { useDialogFocus } from "@/hooks/useDialogFocus"
 
 interface FullscreenPlayerProps {
   open: boolean
@@ -441,6 +442,8 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
     [onClose, atTop]
   )
 
+  const dialogRef = useDialogFocus<HTMLDivElement>(open)
+  const lyricsRef = useDialogFocus<HTMLDivElement>(lyricsOpen)
   const title = song ? displayTitle(song, meta) : "Nada a tocar"
   const artist = song ? displayArtist(song, meta) : undefined
 
@@ -449,6 +452,8 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
     {open ? (
     <motion.div
       key="fullscreen-player"
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="A reproduzir agora"
@@ -457,7 +462,7 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
       onWheel={handleWheel}
-      className="bg-background fixed inset-0 z-40 flex flex-col shadow-[0_-12px_40px_-12px_rgb(0_0_0/0.35)]"
+      className="bg-background fixed inset-0 z-40 flex outline-none flex-col shadow-[0_-12px_40px_-12px_rgb(0_0_0/0.35)]"
       // Outer y = enter/exit travel; inner dragY = the finger. Kept
       // separate so a dismiss continues from wherever the drag let go.
       style={
@@ -767,9 +772,12 @@ export function FullscreenPlayer({ open, onClose, initialPanel = null }: Fullscr
           // The lyrics card grown to fill the player, Spotify-style.
           <motion.div
             key="lyrics"
+            ref={lyricsRef}
+            tabIndex={-1}
             role="dialog"
+            aria-modal="true"
             aria-label="Letra"
-            className="absolute inset-0 z-10"
+            className="absolute inset-0 z-10 outline-none"
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0, transition: { duration: 0.28, ease: [0.23, 1, 0.32, 1] } }}
             exit={{ opacity: 0, y: 16, transition: { duration: 0.18, ease: [0.23, 1, 0.32, 1] } }}

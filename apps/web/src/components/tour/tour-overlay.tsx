@@ -1,6 +1,7 @@
 import * as React from "react"
 import { AnimatePresence, motion } from "framer-motion"
 
+import { useDialogFocus } from "@/hooks/useDialogFocus"
 import { useTour } from "@/hooks/useTour"
 
 import type { TourSide, TourStep } from "./tour-context"
@@ -252,6 +253,8 @@ export function TourOverlay({ step }: OverlayProps) {
   // backdrop — the user needs to be able to tap the highlighted thing
   // to advance. The cutout is visually identical either way.
   const interactive = step.advanceOn === "click"
+  // Those also need the keyboard to reach the highlighted thing.
+  const overlayRef = useDialogFocus<HTMLDivElement>(!interactive)
 
   // Wire up the click-to-advance listener for interactive steps.
   React.useEffect(() => {
@@ -284,7 +287,10 @@ export function TourOverlay({ step }: OverlayProps) {
       // sheet. pointer-events is on the children, not here — lets us
       // selectively block clicks on the dim area without touching the
       // tooltip card or the (interactive) target.
-      className="pointer-events-none fixed inset-0 z-[100]"
+      className="pointer-events-none fixed inset-0 z-[100] outline-none"
+      ref={overlayRef}
+      tabIndex={-1}
+      data-tour-overlay
       aria-modal="true"
       role="dialog"
       aria-label={step.title}
@@ -372,6 +378,8 @@ export function TourOverlay({ step }: OverlayProps) {
               ) : (
                 <button
                   type="button"
+                  // Each step is a new card; without this Enter works once.
+                  autoFocus
                   onClick={next}
                   className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors"
                 >

@@ -77,7 +77,7 @@ export function PrivacyPrompt() {
       <p className="text-muted-foreground mt-1.5 text-sm leading-relaxed">
         Podes mudar isto quando quiseres no teu perfil.
       </p>
-      <div role="radiogroup" className="mt-4 flex flex-col gap-2">
+      <div role="radiogroup" aria-label="Partilhar a tua atividade?" className="mt-4 flex flex-col gap-2">
         {options.map((option) => {
           const Icon = option.icon
           const selected = choice === option.value

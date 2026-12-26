@@ -30,15 +30,6 @@ export function DownloadedSongsModal({
   onEvict,
 }: DownloadedSongsModalProps) {
   const [evicting, setEvicting] = React.useState<string | null>(null)
-  React.useEffect(() => {
-    if (!open) return
-    const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
-    }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [open, onClose])
-
 
   const cached = songs.filter((s) => cachedIds.has(s.id))
   const totalBytes = cached.reduce((acc, s) => acc + (s.size || 0), 0)
