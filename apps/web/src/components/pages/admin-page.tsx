@@ -15,6 +15,7 @@ import { AdminBanners } from "./admin-banners"
 import { AdminChords } from "./admin-chords"
 import { AdminLyrics } from "./admin-lyrics"
 import { AdminSongsEditor } from "./admin-songs-editor"
+import { ModalSheet } from "@/components/common/modal-sheet"
 import { PageTitle } from "@/components/common/page-title"
 import { apiError, friendlyError } from "@/lib/api-error"
 
@@ -130,7 +131,7 @@ function SubmissionRow({
                 {sub.genre}
               </span>
             )}
-            <p className="mt-1 text-xs text-muted-foreground/80 break-words">
+            <p className="mt-1 text-xs text-muted-foreground break-words">
               Enviado por: {sub.profiles?.display_name || "Utilizador desconhecido"}
             </p>
           </div>
@@ -138,7 +139,7 @@ function SubmissionRow({
         
         {/* One row: the quiet actions on the left, the decision on the
             right, with Aprovar as the single filled button. */}
-        <div className="flex w-full sm:w-auto items-center gap-2 pt-4 sm:pt-0 border-t sm:border-0 border-border shrink-0">
+        <div className="flex w-full sm:w-auto flex-wrap items-center gap-2 pt-4 sm:pt-0 border-t sm:border-0 border-border shrink-0">
           <Button
             variant="ghost"
             size="sm"
@@ -254,7 +255,7 @@ export function AdminPage() {
       .then(({ count }) => setPendingCount(count ?? null))
   }, [profile?.is_admin])
 
-  const [feedback, setFeedback] = React.useState<{isOpen: boolean, isSuccess: boolean, title: string, message: string} | null>(null)
+  const [feedback, setFeedback] = React.useState<{title: string, message: string} | null>(null)
 
   const fetchSubmissions = async () => {
     setLoading(true)
@@ -314,7 +315,7 @@ export function AdminPage() {
       setPendingCount((n) => (n === null ? n : Math.max(n - 1, 0)))
       toast("Música aprovada", "Já está disponível na app.")
     } catch (err) {
-      setFeedback({ isOpen: true, isSuccess: false, title: "Erro na Aprovação", message: friendlyError(err, "Tenta outra vez daqui a pouco.") })
+      setFeedback({ title: "Erro na Aprovação", message: friendlyError(err, "Tenta outra vez daqui a pouco.") })
     } finally {
       setActionLoading(null)
     }
@@ -349,7 +350,7 @@ export function AdminPage() {
       setPendingCount((n) => (n === null ? n : Math.max(n - 1, 0)))
       toast("Submissão rejeitada", "Fica nos rejeitados durante 7 dias.")
     } catch (err) {
-      setFeedback({ isOpen: true, isSuccess: false, title: "Erro na Rejeição", message: friendlyError(err, "Tenta outra vez daqui a pouco.") })
+      setFeedback({ title: "Erro na Rejeição", message: friendlyError(err, "Tenta outra vez daqui a pouco.") })
     } finally {
       setActionLoading(null)
     }
@@ -398,6 +399,7 @@ export function AdminPage() {
       <div className="mx-auto w-full max-w-3xl px-3 pt-6 md:px-6">
         <EmptyState
           variant="empty"
+          asPage
           icon={ShieldAlert}
           title="Esta zona é só para admins"
           message="Se achas que devias ter acesso, fala com quem gere o ScoutBangers."
@@ -535,22 +537,26 @@ export function AdminPage() {
         onConfirm={() => pendingReject && void handleReject(pendingReject.id)}
       />
 
-      {feedback && feedback.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm bg-card rounded-xl shadow-lg border border-border overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="p-6 text-center flex flex-col items-center">
-              <div className={cn("size-12 rounded-full flex items-center justify-center mb-4", feedback.isSuccess ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>
-                {feedback.isSuccess ? <Check className="size-6" /> : <X className="size-6" />}
-              </div>
-              <h2 className="text-xl font-bold mb-2">{feedback.title}</h2>
-              <p className="text-muted-foreground text-sm mb-6">{feedback.message}</p>
-              <Button onClick={() => setFeedback(null)} className="w-full" variant={feedback.isSuccess ? "default" : "destructive"}>
-                Entendido
-              </Button>
+      <ModalSheet
+        open={feedback !== null}
+        onClose={() => setFeedback(null)}
+        ariaLabel={feedback?.title ?? "Resultado"}
+        className="max-w-sm p-6"
+        style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
+      >
+        {feedback ? (
+          <div className="flex flex-col items-center text-center">
+            <div className="size-12 rounded-full flex items-center justify-center mb-4 bg-destructive/10 text-destructive">
+              <X className="size-6" />
             </div>
+            <h2 className="text-xl font-bold mb-2">{feedback.title}</h2>
+            <p className="text-muted-foreground text-sm mb-6">{feedback.message}</p>
+            <Button onClick={() => setFeedback(null)} className="w-full" variant="destructive">
+              Entendido
+            </Button>
           </div>
-        </div>
-      )}
+        ) : null}
+      </ModalSheet>
     </div>
   )
 }
