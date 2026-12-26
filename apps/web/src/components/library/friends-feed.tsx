@@ -163,9 +163,7 @@ function FeedRow({ entry, song, onPlay }: FeedRowProps) {
       role="listitem"
       className={cn(
         "group/feed border-border relative flex snap-start items-center gap-3 rounded-md border px-2 py-2 transition-colors",
-        playable
-          ? "hover:bg-muted has-[button:active]:bg-accent"
-          : "opacity-60"
+        playable && "hover:bg-muted has-[button:active]:bg-accent"
       )}
     >
       {playable ? (
@@ -219,7 +217,7 @@ function FeedRow({ entry, song, onPlay }: FeedRowProps) {
           )}
         </p>
         <p className="text-muted-foreground truncate text-xs">
-          <span className="text-foreground">{title}</span>
+          <span className={cn(playable && "text-foreground")}>{title}</span>
         </p>
       </div>
       {playable ? (

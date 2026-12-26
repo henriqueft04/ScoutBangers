@@ -196,7 +196,7 @@ export function ProfilePage() {
         <AppPreferences />
         <Link
           to="/sobre"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 self-start text-sm"
+          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 self-start py-1 text-sm"
         >
           <Info className="size-4" />
           Sobre o ScoutBangers

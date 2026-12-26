@@ -247,7 +247,7 @@ export function ProfileEditSection() {
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="text-muted-foreground hover:text-foreground text-sm"
+              className="text-muted-foreground hover:text-foreground touch-target text-sm"
             >
               Cancelar
             </button>
