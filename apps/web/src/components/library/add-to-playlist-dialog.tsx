@@ -138,7 +138,10 @@ export function AddToPlaylistDialog({
     // immediately across the rest of the app.
     if (isFavorites) {
       setBusyId(playlistId)
-      await toggleFavorite(songId)
+      if (!(await toggleFavorite(songId))) {
+        setBusyId(null)
+        return
+      }
       setPlaylists((prev) =>
         prev
           ? prev.map((p) =>
@@ -334,12 +337,12 @@ export function AddToPlaylistDialog({
                         <Heart
                           className={
                             playlist.alreadyContains
-                              ? "text-primary size-4 fill-current"
-                              : "text-muted-foreground size-4"
+                              ? "text-primary size-4 shrink-0 fill-current"
+                              : "text-muted-foreground size-4 shrink-0"
                           }
                         />
                       ) : (
-                        <ListPlus className="text-muted-foreground size-4" />
+                        <ListPlus className="text-muted-foreground size-4 shrink-0" />
                       )}
                       <span className="truncate">
                         {playlistDisplayName(playlist.name)}

@@ -157,8 +157,10 @@ export function KeyboardShortcuts({ onOpenQueue }: KeyboardShortcutsProps) {
           if (!song || s.favorites.disabled) return
           event.preventDefault()
           const liked = s.favorites.isFavorite(song.id)
-          void s.favorites.toggle(song.id)
-          toast(liked ? "Removida dos Favoritos" : "Guardada em Favoritos")
+          void s.favorites.toggle(song.id).then((saved) => {
+            if (saved)
+              toast(liked ? "Removida dos Favoritos" : "Guardada em Favoritos")
+          })
           return
         }
         case "q":

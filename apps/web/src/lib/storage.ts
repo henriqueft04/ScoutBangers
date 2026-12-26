@@ -85,7 +85,7 @@ export function clearPlaylistCaches(): void {
   if (typeof window === "undefined") return
   try {
     for (const { key } of entries()) {
-      if (/^scoutbangers:(saved-)?playlist/.test(key)) removeCached(key)
+      if (/^scoutbangers:((saved-)?playlist|favorites)/.test(key)) removeCached(key)
     }
   } catch {
     /* storage disabled — nothing to remove */

@@ -319,7 +319,8 @@ export function PlaylistDetailPage() {
   } = useOfflineDownload(playlistSongs)
   const fullyOffline = playlistSongs.length > 0 && offlineTargets.length === 0
 
-  const { count: saveCount } = usePlaylistSave(playlist?.id)
+  const playlistSave = usePlaylistSave(playlist?.id)
+  const saveCount = playlistSave.count
 
   const [addOpen, setAddOpen] = React.useState(false)
   const navigate = useNavigate()
@@ -356,7 +357,7 @@ export function PlaylistDetailPage() {
     if (!supabase || !playlist) return
     if (isFavoritesList) {
       // Goes through useFavorites so hearts elsewhere stay in sync.
-      await toggleFavorite(songId)
+      if (!(await toggleFavorite(songId))) return
     } else {
       const { error: insertError } = await supabase
         .from("playlist_songs")
@@ -509,7 +510,7 @@ export function PlaylistDetailPage() {
   const handleRemove = async (songId: string) => {
     if (!supabase || !playlist) return
     if (isFavoritesList) {
-      await toggleFavorite(songId)
+      if (!(await toggleFavorite(songId))) return
       setSongIds({
         ...playlist,
         song_ids: playlist.song_ids.filter((s) => s !== songId),
@@ -698,7 +699,7 @@ export function PlaylistDetailPage() {
           <>
             <div data-tour-id="playlist-actions" className="flex items-center gap-1">
               <PlaylistSaveButton
-                playlistId={playlist.id}
+                save={playlistSave}
                 ownerId={playlist.owner_id}
                 isPublic={playlist.is_public}
               />

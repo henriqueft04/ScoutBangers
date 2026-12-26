@@ -42,7 +42,7 @@ test("when storage is full, the oldest expired entry makes room and nothing else
 })
 
 test("signing out forgets the playlists and keeps the rest", () => {
-  const playlists = ["playlist:1", "playlists:u", "playlist-collaborators:1", "saved-playlists:u"]
+  const playlists = ["playlist:1", "playlists:u", "playlist-collaborators:1", "saved-playlists:u", "favorites:u"]
   for (const key of playlists) setCached(`scoutbangers:${key}`, 1, 60_000)
   setCached("scoutbangers:songs", 1, 60_000)
   clearPlaylistCaches()

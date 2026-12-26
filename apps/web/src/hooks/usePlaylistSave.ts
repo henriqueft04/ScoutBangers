@@ -7,6 +7,7 @@ import {
   unsavePlaylist,
 } from "@/lib/playlist-saves"
 
+import { toast } from "@/lib/toast"
 import { getCached, getStaleCached, setCached } from "@/lib/storage"
 
 import { useAuth } from "./useAuth"
@@ -47,16 +48,20 @@ export function usePlaylistSave(
   playlistId: string | undefined
 ): PlaylistSaveState {
   const { user } = useAuth()
+  // The id: a renewed session brings a new `user` for the same person.
+  const userId = user?.id
   const [saved, setSaved] = React.useState(false)
   const [count, setCount] = React.useState(0)
   const [busy, setBusy] = React.useState(false)
   const [loaded, setLoaded] = React.useState(false)
+  // Set by a tap: whatever was asked before it is out of date.
+  const tapped = React.useRef(false)
 
   // Show the last known state straight away so the button doesn't flash
   // "Guardar" before flipping to "Guardada" once the network answers.
   React.useEffect(() => {
     if (!playlistId) return
-    const key = cacheKey(user?.id, playlistId)
+    const key = cacheKey(userId, playlistId)
     const cached = getCached<CachedSave>(key) ?? getStaleCached<CachedSave>(key)
     /* eslint-disable react-hooks/set-state-in-effect */
     if (cached) {
@@ -69,21 +74,26 @@ export function usePlaylistSave(
       setLoaded(false)
     }
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [playlistId, user?.id])
+  }, [playlistId, userId])
 
   React.useEffect(() => {
     if (!playlistId) return
     let cancelled = false
+    tapped.current = false
     void Promise.all([
       playlistSaveCount(playlistId),
-      user ? isPlaylistSaved(playlistId) : Promise.resolve(false),
+      userId ? isPlaylistSaved(playlistId) : Promise.resolve(false),
     ]).then(([nextCount, isSaved]) => {
-      if (cancelled) return
-      setCount(nextCount)
-      setSaved(isSaved)
-      setLoaded(true)
+      if (cancelled || tapped.current) return
+      // Not read is not "not saved": keep what is showing.
+      if (nextCount !== null) setCount(nextCount)
+      if (isSaved !== null) {
+        setSaved(isSaved)
+        setLoaded(true)
+      }
+      if (nextCount === null || isSaved === null) return
       setCached(
-        cacheKey(user?.id, playlistId),
+        cacheKey(userId, playlistId),
         { saved: isSaved, count: nextCount },
         CACHE_TTL_MS
       )
@@ -91,11 +101,12 @@ export function usePlaylistSave(
     return () => {
       cancelled = true
     }
-  }, [playlistId, user])
+  }, [playlistId, userId])
 
   const toggle = React.useCallback(() => {
     if (!playlistId || !user || busy) return
     setBusy(true)
+    tapped.current = true
     const wasSaved = saved
     // Optimistic update; rollback on failure.
     setSaved(!wasSaved)
@@ -109,7 +120,15 @@ export function usePlaylistSave(
       ? unsavePlaylist(playlistId)
       : savePlaylist(playlistId)
     void action
-      .catch(() => {
+      .catch((err: unknown) => {
+        console.warn("[scoutbangers]", err)
+        toast(
+          wasSaved
+            ? "Não foi possível tirar a playlist dos guardados"
+            : "Não foi possível guardar a playlist",
+          undefined,
+          { tone: "error" }
+        )
         setSaved(wasSaved)
         setCount((n) => n + (wasSaved ? 1 : -1))
         setCached(

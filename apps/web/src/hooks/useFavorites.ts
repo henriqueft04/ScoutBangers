@@ -2,7 +2,9 @@ import * as React from "react"
 
 import { useAuth } from "./useAuth"
 import { FAVORITES_PLAYLIST_NAME } from "@/lib/playlist-saves"
+import { getStaleCached, setCached } from "@/lib/storage"
 import { supabase } from "@/lib/supabase"
+import { toast } from "@/lib/toast"
 
 
 /**
@@ -36,9 +38,26 @@ function subscribe(fn: () => void): () => void {
   }
 }
 
+const cacheKey = (userId: string) => `scoutbangers:favorites:${userId}`
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000
+
+/** Shows `userId` the favorites this device last saw, until the server answers. */
+function showSaved(userId: string): void {
+  favoriteIds.clear()
+  for (const id of getStaleCached<string[]>(cacheKey(userId)) ?? []) {
+    favoriteIds.add(id)
+  }
+  notify()
+}
+
+function save(userId: string): void {
+  setCached(cacheKey(userId), [...favoriteIds], CACHE_TTL_MS)
+}
+
 /** Loads the favorites of `userId`, or joins the load already under way. */
 function ensureLoaded(userId: string): Promise<void> {
   if (loadingPromise && currentUserId === userId) return loadingPromise
+  if (currentUserId !== userId) showSaved(userId)
   currentUserId = userId
   const load = loadFavoritesFor(userId).finally(() => {
     if (loadingPromise === load) loadingPromise = null
@@ -53,15 +72,10 @@ async function loadFavoritesFor(userId: string): Promise<void> {
 
   // Another account's: never show or edit them while (or if) this fails.
   if (loadedForUserId !== null && loadedForUserId !== userId) {
-    favoriteIds.clear()
     favoritesPlaylistId = null
     loadedForUserId = null
-    notify()
   }
 
-  // Find ALL Favorites playlists for this user. If multiple exist (race
-  // from a previous version of this hook), keep the oldest and delete
-  // the rest — self-healing dedupe.
   const { data: existing, error } = await sb
     .from("playlists")
     .select("id, created_at")
@@ -72,11 +86,6 @@ async function loadFavoritesFor(userId: string): Promise<void> {
   if (error || currentUserId !== userId) return
 
   let id: string | null = existing?.[0]?.id ?? null
-
-  if (existing && existing.length > 1) {
-    const dupes = existing.slice(1).map((p) => p.id)
-    await sb.from("playlists").delete().in("id", dupes)
-  }
 
   if (!id) {
     const { data: created } = await sb
@@ -102,12 +111,14 @@ async function loadFavoritesFor(userId: string): Promise<void> {
   for (const row of rows ?? []) favoriteIds.add(row.song_id)
   favoritesPlaylistId = id
   loadedForUserId = userId
+  save(userId)
   notify()
 }
 
 interface UseFavoritesResult {
   isFavorite: (songId: string) => boolean
-  toggle: (songId: string) => Promise<void>
+  /** False when it could not be saved; the user has been told. */
+  toggle: (songId: string) => Promise<boolean>
   /** True when no user is signed in or Supabase is not configured. */
   disabled: boolean
   /** ID of the underlying "Favorites" playlist, once loaded. */
@@ -127,7 +138,7 @@ export function useFavorites(): UseFavoritesResult {
     if (!supabase || !user) {
       currentUserId = null
       loadingPromise = null
-      if (loadedForUserId !== null) {
+      if (loadedForUserId !== null || favoriteIds.size > 0) {
         favoriteIds.clear()
         favoritesPlaylistId = null
         loadedForUserId = null
@@ -146,13 +157,20 @@ export function useFavorites(): UseFavoritesResult {
 
   const toggle = React.useCallback(
     async (songId: string) => {
-      if (!supabase || !user) return
+      if (!supabase || !user) return false
+      const failed = () => {
+        toast("Não foi possível alterar os Favoritos", undefined, {
+          tone: "error",
+        })
+        return false
+      }
+      if (!navigator.onLine) return failed()
       const sb = supabase
 
       // If the playlist hasn't loaded yet, wait for it before toggling.
       if (!favoritesPlaylistId) await ensureLoaded(user.id)
       const playlistId = favoritesPlaylistId
-      if (!playlistId || loadedForUserId !== user.id) return
+      if (!playlistId || loadedForUserId !== user.id) return failed()
 
       const previouslyFav = favoriteIds.has(songId)
 
@@ -172,11 +190,17 @@ export function useFavorites(): UseFavoritesResult {
             position,
           })
 
+      // Another account signed in meanwhile: the shared set is theirs.
+      if (currentUserId !== user.id) return false
+
       if (result.error) {
         if (previouslyFav) favoriteIds.add(songId)
         else favoriteIds.delete(songId)
         notify()
+        return failed()
       }
+      save(user.id)
+      return true
     },
     [user]
   )
