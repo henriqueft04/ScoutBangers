@@ -7,6 +7,7 @@ import { BottomSheet } from "@/components/common/bottom-sheet"
 import { useAuth } from "@/hooks/useAuth"
 import { useFavorites } from "@/hooks/useFavorites"
 import { friendlyError } from "@/lib/api-error"
+import { keepPlaylistsOffline } from "@/lib/offline-playlists"
 import { FAVORITES_PLAYLIST_NAME, playlistDisplayName } from "@/lib/playlist-saves"
 import { supabase } from "@/lib/supabase"
 
@@ -180,6 +181,7 @@ export function AddToPlaylistDialog({
         return
       }
     }
+    keepPlaylistsOffline()
     setPlaylists((prev) =>
       prev
         ? prev.map((p) =>
@@ -218,6 +220,8 @@ export function AddToPlaylistDialog({
       song_id: songId,
       position,
     })
+    // The playlist exists even if its first song was refused.
+    keepPlaylistsOffline()
     if (addErr) {
       setError(friendlyError(addErr, "Não foi possível adicionar a música à playlist."))
       setCreatingBusy(false)

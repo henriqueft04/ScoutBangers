@@ -1,6 +1,7 @@
 import * as React from "react"
 
 import { useAuth } from "./useAuth"
+import { keepPlaylistsOffline } from "@/lib/offline-playlists"
 import { FAVORITES_PLAYLIST_NAME } from "@/lib/playlist-saves"
 import { getStaleCached, setCached } from "@/lib/storage"
 import { supabase } from "@/lib/supabase"
@@ -200,6 +201,7 @@ export function useFavorites(): UseFavoritesResult {
         return failed()
       }
       save(user.id)
+      keepPlaylistsOffline()
       return true
     },
     [user]

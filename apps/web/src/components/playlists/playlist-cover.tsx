@@ -257,11 +257,19 @@ interface PlaylistCoverProps {
  */
 export function PlaylistCover({
   songs,
-  coverUrl,
+  coverUrl: customUrl,
   compact = false,
   seed = "",
   className,
 }: PlaylistCoverProps) {
+  // Offline the custom cover may not load: the songs' covers stand in.
+  const [failedUrl, setFailedUrl] = React.useState<string>()
+  const coverUrl = customUrl === failedUrl ? null : customUrl
+  React.useEffect(() => {
+    const retry = () => setFailedUrl(undefined)
+    window.addEventListener("online", retry)
+    return () => window.removeEventListener("online", retry)
+  }, [])
   const [ref, inView] = useInView<HTMLDivElement>()
   const wanted = wantedTiles(seed)
   const distinct = useDistinctArtSongs(
@@ -287,6 +295,7 @@ export function PlaylistCover({
         <img
           src={coverUrl}
           alt=""
+          onError={() => setFailedUrl(coverUrl)}
           decoding="async"
           className="size-full object-cover"
         />

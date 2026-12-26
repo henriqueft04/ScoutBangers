@@ -8,6 +8,7 @@ import {
 } from "@/lib/playlist-saves"
 
 import { toast } from "@/lib/toast"
+import { keepPlaylistsOffline } from "@/lib/offline-playlists"
 import { getCached, getStaleCached, setCached } from "@/lib/storage"
 
 import { useAuth } from "./useAuth"
@@ -120,6 +121,7 @@ export function usePlaylistSave(
       ? unsavePlaylist(playlistId)
       : savePlaylist(playlistId)
     void action
+      .then(keepPlaylistsOffline)
       .catch((err: unknown) => {
         console.warn("[scoutbangers]", err)
         toast(

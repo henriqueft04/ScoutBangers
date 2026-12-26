@@ -18,27 +18,18 @@ import { SavedPlaylistsSection } from "@/components/playlists/saved-playlists-se
 import { useAuth } from "@/hooks/useAuth"
 import { useWideLayout } from "@/hooks/useWideLayout"
 import { friendlyError } from "@/lib/api-error"
+import {
+  keepPlaylistsOffline,
+  playlistsCacheKey,
+  toListItem,
+  type PlaylistListItem,
+} from "@/lib/offline-playlists"
 import { FAVORITES_PLAYLIST_NAME, myPlaylistsOverview } from "@/lib/playlist-saves"
 import { getCached, getStaleCached, setCached } from "@/lib/storage"
 import { supabase } from "@/lib/supabase"
 import { PageTitle } from "@/components/common/page-title"
 
-interface PlaylistRow {
-  id: string
-  name: string
-  is_public: boolean
-  created_at: string
-  song_count: number
-  save_count: number
-  cover_url: string | null
-  preview_song_ids: string[]
-  // Missing in caches written before collaborators existed.
-  owner_name?: string
-  is_collaborator?: boolean
-}
-
 const CACHE_TTL_MS = 5 * 60 * 1000
-const playlistsCacheKey = (userId: string) => `scoutbangers:playlists:${userId}`
 
 const TABS = [
   ["minhas", "As minhas"],
@@ -129,7 +120,7 @@ function TabBar({
  */
 export function PlaylistsPage() {
   const { user, loading: authLoading } = useAuth()
-  const [playlists, setPlaylists] = React.useState<PlaylistRow[] | null>(null)
+  const [playlists, setPlaylists] = React.useState<PlaylistListItem[] | null>(null)
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [signInOpen, setSignInOpen] = React.useState(false)
@@ -164,7 +155,7 @@ export function PlaylistsPage() {
     if (!user) return
     const key = playlistsCacheKey(user.id)
     const cached =
-      getCached<PlaylistRow[]>(key) ?? getStaleCached<PlaylistRow[]>(key)
+      getCached<PlaylistListItem[]>(key) ?? getStaleCached<PlaylistListItem[]>(key)
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (cached) setPlaylists(cached)
   }, [user])
@@ -181,26 +172,15 @@ export function PlaylistsPage() {
       // to (e.g. first-ever visit while offline).
       const key = playlistsCacheKey(user.id)
       const hasFallback = Boolean(
-        getCached<PlaylistRow[]>(key) ?? getStaleCached<PlaylistRow[]>(key)
+        getCached<PlaylistListItem[]>(key) ?? getStaleCached<PlaylistListItem[]>(key)
       )
       setError(hasFallback ? null : "Não foi possível carregar as playlists.")
       return
     }
-    const rows: PlaylistRow[] = overview.map((row) => ({
-      id: row.id,
-      name: row.name,
-      is_public: row.isPublic,
-      created_at: row.createdAt,
-      song_count: row.songCount,
-      save_count: row.saveCount,
-      cover_url: row.coverUrl,
-      preview_song_ids: row.previewSongIds,
-      owner_name: row.ownerName,
-      is_collaborator: row.isCollaborator,
-    }))
-
+    const rows = overview.map(toListItem)
     setPlaylists(rows)
     setCached(playlistsCacheKey(user.id), rows, CACHE_TTL_MS)
+    keepPlaylistsOffline()
     setLoading(false)
   }, [user])
 

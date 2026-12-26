@@ -7,6 +7,7 @@ import {
   type AuthState,
 } from "@/hooks/auth-context"
 import { clearPlaylistCaches, removeCached } from "@/lib/storage"
+import { keepPlaylistsOffline } from "@/lib/offline-playlists"
 import { readStoredSession } from "@/lib/stored-session"
 import { authStorageKey, supabase } from "@/lib/supabase"
 import { authErrorMessage } from "@/lib/auth-errors"
@@ -66,6 +67,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading: false,
       }))
       if (user) {
+        keepPlaylistsOffline()
         void loadProfile(user).then((profile) => {
           if (!cancelled && profile !== undefined) {
             setState((prev) =>
